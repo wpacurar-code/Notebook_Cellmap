@@ -1,0 +1,204 @@
+/* Notebook Cellmap: minimap webview styles. */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+body {
+  background: var(--vscode-sideBar-background, transparent);
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family, system-ui, sans-serif);
+  font-size: var(--vscode-font-size, 13px);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.mm-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.mm-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  cursor: default;
+  touch-action: none;
+}
+
+.mm-canvas.is-pointer {
+  cursor: pointer;
+}
+
+.mm-canvas.is-dragging {
+  cursor: grabbing;
+}
+
+.mm-canvas.is-hidden {
+  visibility: hidden;
+}
+
+.mm-canvas:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+/* ---- empty state -------------------------------------------------------- */
+
+.mm-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  box-sizing: border-box;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+  line-height: 1.4;
+}
+
+.mm-empty[hidden] {
+  display: none;
+}
+
+.mm-empty-icon {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 38px;
+  height: 48px;
+  padding: 8px 7px;
+  box-sizing: border-box;
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+  opacity: 0.6;
+}
+
+.mm-empty-icon span {
+  display: block;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.mm-empty-icon span:nth-child(1) {
+  width: 70%;
+  background: var(--vscode-textLink-foreground, currentColor);
+}
+
+.mm-empty-icon span:nth-child(2) {
+  width: 100%;
+  opacity: 0.7;
+}
+
+.mm-empty-icon span:nth-child(3) {
+  width: 55%;
+  opacity: 0.7;
+}
+
+/* a faint "viewport slider" across the icon */
+.mm-empty-icon::after {
+  content: '';
+  position: absolute;
+  left: -5px;
+  right: -5px;
+  top: 22px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--vscode-minimapSlider-background, rgba(121, 121, 121, 0.2));
+}
+
+.mm-empty-text {
+  max-width: 220px;
+  font-size: 12px;
+}
+
+/* ---- tooltip ------------------------------------------------------------ */
+
+.mm-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  max-width: calc(100% - 8px);
+  box-sizing: border-box;
+  padding: 5px 8px 6px;
+  border: 1px solid var(--vscode-editorHoverWidget-border, var(--vscode-widget-border, rgba(127, 127, 127, 0.35)));
+  border-radius: 4px;
+  background: var(--vscode-editorHoverWidget-background, var(--vscode-editorWidget-background, #252526));
+  color: var(--vscode-editorHoverWidget-foreground, var(--vscode-foreground));
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, rgba(0, 0, 0, 0.36));
+  font-size: 12px;
+  line-height: 1.45;
+  pointer-events: none;
+  animation: mm-fade 90ms ease-out;
+}
+
+.mm-tip[hidden] {
+  display: none;
+}
+
+.mm-tip-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.mm-tip-name {
+  font-weight: 600;
+}
+
+.mm-tip-meta {
+  color: var(--vscode-descriptionForeground);
+}
+
+.mm-tip-ok {
+  color: var(--vscode-testing-iconPassed, #73c991);
+}
+
+.mm-tip-err {
+  color: var(--vscode-testing-iconFailed, #f14c4c);
+}
+
+.mm-tip-code {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px solid var(--vscode-editorHoverWidget-border, rgba(127, 127, 127, 0.25));
+  overflow: hidden;
+  white-space: pre;
+  text-overflow: ellipsis;
+  font-family: var(--vscode-editor-font-family, Consolas, 'Courier New', monospace);
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+@keyframes mm-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mm-tip {
+    animation: none;
+  }
+}
+
+/* ---- high contrast ------------------------------------------------------ */
+
+body.vscode-high-contrast .mm-tip,
+body.vscode-high-contrast-light .mm-tip {
+  border-color: var(--vscode-contrastBorder);
+  box-shadow: none;
+}

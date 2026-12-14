@@ -33,6 +33,8 @@ export interface MCell {
   exec: 'success' | 'error' | 'none';
   executionOrder?: number;
   selected: boolean;
+  /** First non-blank source line (trimmed, truncated), used for hover tooltips. */
+  preview?: string;
 }
 
 /** frac in [0,1] is the position inside the cell. */
