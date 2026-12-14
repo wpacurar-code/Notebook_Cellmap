@@ -4,12 +4,6 @@ Cell numbers on every notebook cell, plus a live **minimap** for notebooks (VS C
 
 Personal extension, not published to the Marketplace. Requires VS Code 1.150+.
 
-<p>
-  <img src="images/minimap-dark.png" alt="Minimap, dark theme" width="280">
-  &nbsp;&nbsp;
-  <img src="images/minimap-light.png" alt="Minimap, light theme" width="280">
-</p>
-
 ## Features
 
 ### Cell numbers
