@@ -11,6 +11,7 @@ const {
   cellTops,
   yToPosition,
   positionToY,
+  renderedLines,
   LAYOUT,
   IMAGE_LINES,
   ERROR_MIME,
@@ -166,60 +167,86 @@ describe('layout', () => {
     assert.deepEqual(cellTops([]), { tops: [], total: 2 * LAYOUT.top });
   });
 
+  const geom = (cells) => [cellHeights(cells, CFG, LINE_H), cells.map(renderedLines)];
+
+  test('renderedLines: lines drawn, at least one', () => {
+    assert.equal(renderedLines(mk(0)), 1);
+    assert.equal(renderedLines(mk(1)), 1);
+    assert.equal(renderedLines(mk(40)), 40);
+  });
+
   test('yToPosition(positionToY(i, f)) round-trips', () => {
-    const heights = cellHeights(CELLS, CFG, LINE_H);
+    const [heights, src] = geom(CELLS);
     for (let i = 0; i < heights.length; i++) {
       for (const f of [0, 0.1, 0.25, 0.5, 0.75, 0.99]) {
-        const y = positionToY(i, f, heights);
-        const p = yToPosition(y, heights);
+        const y = positionToY(i, f, heights, src, LINE_H);
+        const p = yToPosition(y, heights, src, LINE_H);
         assert.equal(p.index, i, `index for (${i}, ${f})`);
         assert.ok(Math.abs(p.frac - f) < 1e-9, `frac for (${i}, ${f}): ${p.frac}`);
       }
     }
     // frac 1 of the last cell is its bottom edge
     const last = heights.length - 1;
-    assert.deepEqual(yToPosition(positionToY(last, 1, heights), heights), { index: last, frac: 1 });
+    assert.deepEqual(yToPosition(positionToY(last, 1, heights, src, LINE_H), heights, src, LINE_H), { index: last, frac: 1 });
   });
 
-  test('positionToY matches cellTops', () => {
-    const heights = cellHeights(CELLS, CFG, LINE_H);
+  test('frac is a fraction of the source lines, not of the card', () => {
+    // cell 1: 10 source lines + 5 output lines
+    const [heights, src] = geom(CELLS);
+    const { tops } = cellTops(heights);
+    const srcTop = tops[1] + LAYOUT.headerH + LAYOUT.padTop;
+    assert.equal(positionToY(1, 0.5, heights, src, LINE_H), srcTop + 5 * LINE_H);
+    assert.equal(positionToY(1, 0.3, heights, src, LINE_H), srcTop + 3 * LINE_H);
+    assert.deepEqual(yToPosition(srcTop + 2 * LINE_H, heights, src, LINE_H), { index: 1, frac: 0.2 });
+    // header -> 0, outputs and bottom padding -> 1
+    assert.deepEqual(yToPosition(tops[1] + 2, heights, src, LINE_H), { index: 1, frac: 0 });
+    assert.deepEqual(yToPosition(srcTop + 10 * LINE_H + LAYOUT.outGap + 4, heights, src, LINE_H), { index: 1, frac: 1 });
+    assert.deepEqual(yToPosition(tops[1] + heights[1] - 0.5, heights, src, LINE_H), { index: 1, frac: 1 });
+    // an empty cell still has one line of source region
+    assert.equal(positionToY(2, 0.5, heights, src, LINE_H), tops[2] + LAYOUT.headerH + LAYOUT.padTop + 0.5 * LINE_H);
+  });
+
+  test('positionToY: frac 0 / 1 are the card edges (outputs included)', () => {
+    const [heights, src] = geom(CELLS);
     const { tops } = cellTops(heights);
     heights.forEach((h, i) => {
-      assert.equal(positionToY(i, 0, heights), tops[i]);
-      assert.equal(positionToY(i, 1, heights), tops[i] + h);
+      assert.equal(positionToY(i, 0, heights, src, LINE_H), tops[i]);
+      assert.equal(positionToY(i, 1, heights, src, LINE_H), tops[i] + h);
     });
   });
 
   test('y beyond the ends clamps', () => {
-    const heights = cellHeights(CELLS, CFG, LINE_H);
-    assert.deepEqual(yToPosition(-1000, heights), { index: 0, frac: 0 });
-    assert.deepEqual(yToPosition(0, heights), { index: 0, frac: 0 });
-    assert.deepEqual(yToPosition(1e9, heights), { index: heights.length - 1, frac: 1 });
-    assert.deepEqual(yToPosition(5, []), { index: 0, frac: 0 });
+    const [heights, src] = geom(CELLS);
+    assert.deepEqual(yToPosition(-1000, heights, src, LINE_H), { index: 0, frac: 0 });
+    assert.deepEqual(yToPosition(0, heights, src, LINE_H), { index: 0, frac: 0 });
+    assert.deepEqual(yToPosition(1e9, heights, src, LINE_H), { index: heights.length - 1, frac: 1 });
+    assert.deepEqual(yToPosition(5, [], [], LINE_H), { index: 0, frac: 0 });
   });
 
   test('positionToY clamps index and frac', () => {
-    const heights = cellHeights(CELLS, CFG, LINE_H);
-    assert.equal(positionToY(-3, 0.5, heights), positionToY(0, 0.5, heights));
-    assert.equal(positionToY(99, 0, heights), positionToY(heights.length - 1, 0, heights));
-    assert.equal(positionToY(1, 7, heights), positionToY(1, 1, heights));
-    assert.equal(positionToY(1, -7, heights), positionToY(1, 0, heights));
-    assert.equal(positionToY(2.9, 0, heights), positionToY(2, 0, heights));
-    assert.equal(positionToY(0, 0, []), LAYOUT.top);
+    const [heights, src] = geom(CELLS);
+    const at = (i, f) => positionToY(i, f, heights, src, LINE_H);
+    assert.equal(at(-3, 0.5), at(0, 0.5));
+    assert.equal(at(99, 0), at(heights.length - 1, 0));
+    assert.equal(at(1, 7), at(1, 1));
+    assert.equal(at(1, -7), at(1, 0));
+    assert.equal(at(1, NaN), at(1, 0));
+    assert.equal(at(2.9, 0), at(2, 0));
+    assert.equal(positionToY(0, 0, [], [], LINE_H), LAYOUT.top);
   });
 
   test('a point in the gap between cards belongs to the next card at frac 0', () => {
-    const heights = [10, 10];
-    const gapY = LAYOUT.top + 10 + LAYOUT.gap / 2;
-    assert.deepEqual(yToPosition(gapY, heights), { index: 1, frac: 0 });
+    const heights = [30, 30];
+    const gapY = LAYOUT.top + 30 + LAYOUT.gap / 2;
+    assert.deepEqual(yToPosition(gapY, heights, [1, 1], LINE_H), { index: 1, frac: 0 });
   });
 
   test('yToPosition is monotonic', () => {
-    const heights = cellHeights(CELLS, CFG, LINE_H);
+    const [heights, src] = geom(CELLS);
     const { total } = cellTops(heights);
     let prev = -1;
     for (let y = -10; y <= total + 10; y += 0.5) {
-      const p = yToPosition(y, heights);
+      const p = yToPosition(y, heights, src, LINE_H);
       const v = p.index + p.frac;
       assert.ok(v >= prev, `non-monotonic at y=${y}`);
       prev = v;

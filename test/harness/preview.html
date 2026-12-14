@@ -385,7 +385,7 @@ fit = sarimax.fit(disp=False)`],
   if (q.get('selftest')) {
     // scripted interactions; results (messages posted to the host) are printed into #stats
     var cv = document.getElementById('map'), rc = cv.getBoundingClientRect(), log = window.__minimapPosted;
-    function pe(type, x, y) { cv.dispatchEvent(new PointerEvent(type, { pointerId: 7, button: 0, clientX: rc.left + x, clientY: rc.top + y, bubbles: true })); }
+    function pe(type, x, y) { cv.dispatchEvent(new PointerEvent(type, { pointerId: 7, button: 0, buttons: type === 'pointerup' ? 0 : 1, clientX: rc.left + x, clientY: rc.top + y, bubbles: true })); }
     var info = window.__minimap.info();
     log.length = 0;
     pe('pointerdown', 100, 14); pe('pointerup', 100, 14);                  // header of cell 1

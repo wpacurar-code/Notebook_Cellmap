@@ -250,6 +250,24 @@ describe('indent, length and column caps', () => {
     assert.deepEqual(js[2].state, {});
   });
 
+  test('a triple string closed beyond the scan budget is detected on tab-indented lines', () => {
+    // SCAN_LIMIT is 2 * MAX_COLS columns; 120 tabs expand to 480 columns, but the raw line is short.
+    const tabs = '\t'.repeat(120);
+    // continuation line: the closing delimiter is past the budget
+    assert.equal(tok(tabs + 'end"""', 'python', 'code', { triple: '"""' }).state.triple, undefined);
+    assert.equal(tok(tabs + 'still open', 'python', 'code', { triple: '"""' }).state.triple, '"""');
+    // opening line: opened inside the budget, closed past it
+    assert.equal(tok('s = """' + tabs + '"""').state.triple, undefined);
+    assert.equal(tok('s = """' + tabs + 'open').state.triple, '"""');
+    // a long space-padded line (no tabs) still works
+    const pad = ' '.repeat(2 * MAX_COLS + 50);
+    assert.equal(tok('s = """' + pad + '"""').state.triple, undefined);
+    assert.equal(tok(pad + 'x"""', 'python', 'code', { triple: '"""' }).state.triple, undefined);
+    // a delimiter straddling the cut counts
+    const cut = ' '.repeat(2 * MAX_COLS - 1);
+    assert.equal(tok(cut + '"""', 'python', 'code', { triple: '"""' }).state.triple, undefined);
+  });
+
   test('whitespace-only and empty lines produce no tokens', () => {
     for (const l of ['', '   ', '\t\t', ' \t ']) {
       for (const kind of ['code', 'markup']) {

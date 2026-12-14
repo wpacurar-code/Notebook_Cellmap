@@ -90,6 +90,20 @@ function expandTabs(text: string, limit: number): string {
   return out.length > limit ? out.slice(0, limit) : out;
 }
 
+/**
+ * True when `delim` occurs in the part of the tab-expanded line that the scan budget cut off,
+ * i.e. at or beyond `s.length` (`s` is the scanned prefix: expandTabs(raw, SCAN_LIMIT)).
+ * Searches the expanded line, so indexes stay in the same (column) space as `s`; an occurrence
+ * straddling the cut also counts (but none starting before `from`).
+ */
+function closesBeyondScan(raw: string, s: string, delim: string, from = 0): boolean {
+  if (raw.length <= s.length && raw.indexOf('\t') < 0) {
+    return false; // nothing was cut off
+  }
+  const full = expandTabs(raw, Number.POSITIVE_INFINITY);
+  return full.length > s.length && full.indexOf(delim, Math.max(from, s.length - delim.length + 1)) >= 0;
+}
+
 function isSpace(c: string): boolean { return c === ' ' || c === '\t' || c === '\r' || c === '\f' || c === '\v'; }
 function isIdentStart(c: string): boolean {
   return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c === '_' || c === '$' || c > '\u007f';
@@ -151,8 +165,8 @@ function tokenizeCode(raw: string, languageId: string, state: TokenizeState): { 
     const close = s.indexOf(state.triple);
     if (close < 0) {
       runs.add(0, n, 'str');
-      // The scan may have been truncated: check the rest of the raw line for the delimiter.
-      next.triple = raw.length > n && raw.indexOf(state.triple, n) >= 0 ? undefined : state.triple;
+      // The scan may have been truncated: check the rest of the line for the delimiter.
+      next.triple = closesBeyondScan(raw, s, state.triple) ? undefined : state.triple;
       return { line: { ...measure(s), tokens: runs.tokens }, state: next };
     }
     runs.add(0, close + 3, 'str');
@@ -270,8 +284,7 @@ function scanString(s: string, raw: string, start: number, q: number, runs: Runs
     const close = s.indexOf(delim, q + 3);
     if (close < 0) {
       runs.add(start, n, 'str');
-      const truncatedClose = raw.length > n && raw.indexOf(delim, n) >= 0;
-      if (!truncatedClose) { next.triple = delim; }
+      if (!closesBeyondScan(raw, s, delim, q + 3)) { next.triple = delim; }
       return n;
     }
     runs.add(start, close + 3, 'str');

@@ -37,7 +37,16 @@ export interface MCell {
   preview?: string;
 }
 
-/** frac in [0,1] is the position inside the cell. */
+/**
+ * Visible part of the notebook.
+ *
+ * A frac in [0,1] is a position inside a cell's SOURCE LINES, as a fraction of the
+ * cell's line count: frac f is source line f * lineCount (0 = top of the first line,
+ * 1 = bottom of the last line). It ignores the cell's header, padding and outputs; the
+ * webview maps it onto the source-lines region of the card, except that frac 0 is the
+ * card's top edge and frac 1 its bottom edge (outputs included), so a fully visible
+ * cell covers its whole card.
+ */
 export interface Viewport { startCell: number; startFrac: number; endCell: number; endFrac: number }
 
 export interface WebviewMinimapConfig {
@@ -58,6 +67,7 @@ export type FromWebview =
   | { type: 'ready' }
   | { type: 'revealCell'; index: number; select: boolean }
   | { type: 'revealLine'; index: number; line: number }
+  /** Scroll so that cell `index` is at the top; frac (see Viewport) picks a source line inside it. */
   | { type: 'scrollTo'; index: number; frac: number; final: boolean }
   | { type: 'wheel'; deltaCells: number };
 

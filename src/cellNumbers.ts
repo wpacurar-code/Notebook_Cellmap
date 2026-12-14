@@ -59,6 +59,8 @@ export class CellNumbers implements vscode.Disposable {
   private cellLocations: Map<string, CellLocation> | null = null;
   private readonly onDidChangeItemsEmitter = new vscode.EventEmitter<void>();
   private readonly badgeType = createBadgeDecorationType();
+  /** Whether badges may currently be set on some editor (so turning them off must clear them). */
+  private badgesShown = false;
   private readonly disposables: vscode.Disposable[] = [];
 
   readonly provider: vscode.NotebookCellStatusBarItemProvider = {
@@ -177,10 +179,14 @@ export class CellNumbers implements vscode.Disposable {
   }
 
   private refreshBadges(): void {
+    const show = this.config.enabled && this.config.inlineBadge;
+    if (!show && !this.badgesShown) {
+      return; // badges off and already cleared: nothing to do
+    }
+    this.badgesShown = show;
     const cellEditors = vscode.window.visibleTextEditors.filter(
       (ed) => ed.document.uri.scheme === NOTEBOOK_CELL_SCHEME,
     );
-    const show = this.config.enabled && this.config.inlineBadge;
     if (show && cellEditors.some((ed) => !this.getCellLocations().has(ed.document.uri.toString()))) {
       // A notebook may have opened before we saw its open event; rebuild once.
       this.cellLocations = null;

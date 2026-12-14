@@ -13,7 +13,10 @@ import {
   type WebviewMinimapConfig,
 } from './core/protocol';
 
+/** Quiet time before a burst of notebook changes (typing, streaming output) is rebuilt. */
 const DEBOUNCE_MS = 100;
+/** Longest a continuous stream of changes may postpone an update (keeps streaming output live). */
+const DEBOUNCE_MAX_WAIT_MS = 500;
 const SCROLL_THROTTLE_MS = 50;
 /** How long after a drag ends we keep ignoring our own visible-range echoes. */
 const DRAG_ECHO_MS = 250;
@@ -24,25 +27,33 @@ const OUTPUT_SCAN_BYTES = 256 * 1024;
 interface CachedSource { sig: string; lines: MLine[]; lineCount: number; preview: string }
 interface CachedOutputs { sig: string; outputs: MOutputs | null }
 
+/** What lastPosted records: model messages are reduced to a summary (the full model is lastModel). */
+export type PostedMessage =
+  | Exclude<ToWebview, { type: 'model' }>
+  | { type: 'model'; version: number; uri: string; cellCount: number };
+
 /** Notebook minimap webview view. */
 export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.Disposable {
   static readonly viewId = 'cellmap.minimap';
 
   // ---- test hooks --------------------------------------------------------
-  /** Last ~20 messages actually posted to the webview (oldest first). */
-  readonly lastPosted: ToWebview[] = [];
-  /** Last model built (even when the view was hidden and nothing was posted). */
+  /** Last ~20 messages actually posted to the webview (oldest first; models as summaries). */
+  readonly lastPosted: PostedMessage[] = [];
+  /** Last model built and posted (models are not built while the view is hidden). */
   lastModel?: { uri: string; cells: MCell[] };
   get isResolved(): boolean { return this.view !== undefined; }
 
   // ---- state -------------------------------------------------------------
   private view?: vscode.WebviewView;
   private viewDisposables: vscode.Disposable[] = [];
+  private readonly disposables: vscode.Disposable[] = [];
   private editor?: vscode.NotebookEditor;
   private modelVersion = 0;
   private readonly sourceCache = new Map<string, CachedSource>();
   private readonly outputCache = new Map<string, CachedOutputs>();
   private modelTimer?: ReturnType<typeof setTimeout>;
+  /** Deadline (ms) for the pending model update, see DEBOUNCE_MAX_WAIT_MS. */
+  private modelDueBy = 0;
   private scrollTimer?: ReturnType<typeof setTimeout>;
   private pendingScroll?: { index: number; frac: number };
   private lastScrollAt = 0;
@@ -50,11 +61,12 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
   private dragging = false;
   private ignoreViewportUntil = 0;
   private dragEndTimer?: ReturnType<typeof setTimeout>;
-  /** Something changed while the view was hidden: resend everything when it shows. */
-  private stale = false;
   private disposed = false;
 
-  constructor(private readonly extensionUri: vscode.Uri) {}
+  constructor(private readonly extensionUri: vscode.Uri) {
+    // Lives as long as the caches (not just the view) so closed notebooks never leak entries.
+    this.disposables.push(vscode.workspace.onDidCloseNotebookDocument((nb) => this.dropCache(nb)));
+  }
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.disposeView();
@@ -67,10 +79,12 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     d.push(
       view.webview.onDidReceiveMessage((m: FromWebview) => this.onMessage(m)),
       view.onDidChangeVisibility(() => {
-        if (view.visible) {
-          this.postAll();
-        } else {
+        // Nothing is built or posted while hidden. Becoming visible needs no post here: without
+        // retainContextWhenHidden (see extension.ts) the webview is reloaded and its 'ready'
+        // message triggers exactly one full postAll().
+        if (!view.visible) {
           this.endDrag();
+          this.cancelModelTimer();
         }
       }),
       view.onDidDispose(() => {
@@ -86,7 +100,7 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
         }
       }),
       vscode.window.onDidChangeTextEditorVisibleRanges((e) => {
-        if (this.editor && e.textEditor.document.uri.scheme === 'vscode-notebook-cell' &&
+        if (this.editor && this.isVisible() && e.textEditor.document.uri.scheme === 'vscode-notebook-cell' &&
             this.editor.notebook.getCells().some((c) => c.document === e.textEditor.document)) {
           this.postViewport();
         }
@@ -98,10 +112,10 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
       }),
       vscode.workspace.onDidChangeNotebookDocument((e) => {
         if (this.editor && e.notebook === this.editor.notebook) {
-          this.scheduleModel();
+          // Cells added / removed / moved: update right away; text and output changes are debounced.
+          this.scheduleModel(e.contentChanges.length > 0);
         }
       }),
-      vscode.workspace.onDidCloseNotebookDocument((nb) => this.dropCache(nb)),
       vscode.workspace.onDidChangeConfiguration((e) => {
         if (e.affectsConfiguration('cellmap')) {
           this.post({ type: 'config', config: this.webviewConfig() });
@@ -118,6 +132,9 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
   dispose(): void {
     this.disposed = true;
     this.disposeView();
+    for (const d of this.disposables.splice(0)) {
+      try { d.dispose(); } catch { /* ignore */ }
+    }
     this.sourceCache.clear();
     this.outputCache.clear();
   }
@@ -147,8 +164,12 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     this.lastScrollIndex = -1;
   }
 
-  private clearTimers(): void {
+  private cancelModelTimer(): void {
     if (this.modelTimer) { clearTimeout(this.modelTimer); this.modelTimer = undefined; }
+  }
+
+  private clearTimers(): void {
+    this.cancelModelTimer();
     if (this.scrollTimer) { clearTimeout(this.scrollTimer); this.scrollTimer = undefined; }
     if (this.dragEndTimer) { clearTimeout(this.dragEndTimer); this.dragEndTimer = undefined; }
     this.pendingScroll = undefined;
@@ -194,13 +215,19 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
 
   // ---- posting -----------------------------------------------------------
 
+  private isVisible(): boolean {
+    return !!this.view && this.view.visible;
+  }
+
+  /** Posts to the webview; dropped while hidden (the reloaded webview's 'ready' resends everything). */
   private post(msg: ToWebview): void {
     if (!this.view || !this.view.visible) {
-      this.stale = true;
       return;
     }
     void this.view.webview.postMessage(msg);
-    this.lastPosted.push(msg);
+    this.lastPosted.push(msg.type === 'model'
+      ? { type: 'model', version: msg.version, uri: msg.uri, cellCount: msg.cells.length }
+      : msg);
     if (this.lastPosted.length > RING_SIZE) {
       this.lastPosted.splice(0, this.lastPosted.length - RING_SIZE);
     }
@@ -210,7 +237,6 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     if (this.disposed) {
       return;
     }
-    this.stale = false;
     this.post({ type: 'config', config: this.webviewConfig() });
     this.postModel();
     this.postViewport();
@@ -220,27 +246,38 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     return { ...getMinimapConfig(), maxOutputLines: MAX_OUTPUT_LINES };
   }
 
-  private scheduleModel(): void {
+  /**
+   * Debounced model update: DEBOUNCE_MS after the last change, but never more than
+   * DEBOUNCE_MAX_WAIT_MS after the first one; `immediate` (structural changes) skips the wait.
+   */
+  private scheduleModel(immediate: boolean): void {
+    if (!this.isVisible()) {
+      return; // rebuilt on the next 'ready'
+    }
+    const now = Date.now();
     if (this.modelTimer) {
       clearTimeout(this.modelTimer);
+    } else {
+      this.modelDueBy = now + DEBOUNCE_MAX_WAIT_MS;
     }
+    const delay = immediate ? 0 : Math.max(0, Math.min(DEBOUNCE_MS, this.modelDueBy - now));
     this.modelTimer = setTimeout(() => {
       this.modelTimer = undefined;
       this.postModel();
       this.postViewport();
-    }, DEBOUNCE_MS);
+    }, delay);
   }
 
   private postModel(): void {
-    if (this.modelTimer) {
-      clearTimeout(this.modelTimer);
-      this.modelTimer = undefined;
-    }
+    this.cancelModelTimer();
     const editor = this.editor;
     if (!editor) {
       this.lastModel = undefined;
       this.post({ type: 'empty', reason: 'noNotebook' });
       return;
+    }
+    if (!this.isVisible()) {
+      return; // not worth building: rebuilt on the next 'ready'
     }
     const cells = this.buildModel(editor);
     const uri = editor.notebook.uri.toString();
@@ -250,7 +287,7 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
 
   private postSelection(): void {
     const editor = this.editor;
-    if (!editor) {
+    if (!editor || !this.isVisible()) {
       return;
     }
     const selected = selectedIndexes(editor);
@@ -264,7 +301,7 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
   }
 
   private postViewport(): void {
-    if (!this.editor || this.dragging || Date.now() < this.ignoreViewportUntil) {
+    if (!this.editor || !this.isVisible() || this.dragging || Date.now() < this.ignoreViewportUntil) {
       return;
     }
     const viewport = this.computeViewport(this.editor);
@@ -280,9 +317,8 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     const cells = nb.getCells();
     const numCfg = getCellNumberConfig();
     const kinds = cells.map((c) => (c.kind === vscode.NotebookCellKind.Code ? 'code' : 'markup') as 'code' | 'markup');
-    const labels = numCfg.enabled
-      ? computeLabels(kinds, { startAt: numCfg.startAt, countMarkdown: numCfg.countMarkdown, format: numCfg.format })
-      : kinds.map((_k, i) => String(i + numCfg.startAt));
+    // Same labels as the status bar / Go to Cell, whether or not the status bar items are enabled.
+    const labels = computeLabels(kinds, { startAt: numCfg.startAt, countMarkdown: numCfg.countMarkdown, format: numCfg.format });
     const selected = new Set(selectedIndexes(editor));
     const live = new Set<string>();
 
@@ -354,11 +390,12 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     const vp: Viewport = { startCell, startFrac: 0, endCell, endFrac: 1 };
 
     // Refine with the cell text editors' own visible ranges when they show only part of the cell.
-    const start = this.cellEditorRange(editor.notebook.cellAt(startCell));
+    // Fracs are fractions of the cell's source lines (see Viewport in protocol.ts).
+    const start = this.cellEditorRange(editor, editor.notebook.cellAt(startCell));
     if (start) {
       vp.startFrac = start.from;
     }
-    const end = this.cellEditorRange(editor.notebook.cellAt(endCell));
+    const end = this.cellEditorRange(editor, editor.notebook.cellAt(endCell));
     if (end) {
       vp.endFrac = end.to;
     }
@@ -368,8 +405,8 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     return vp;
   }
 
-  private cellEditorRange(cell: vscode.NotebookCell): { from: number; to: number } | undefined {
-    const te = vscode.window.visibleTextEditors.find((t) => t.document === cell.document);
+  private cellEditorRange(editor: vscode.NotebookEditor, cell: vscode.NotebookCell): { from: number; to: number } | undefined {
+    const te = cellTextEditor(editor, cell);
     if (!te || !te.visibleRanges.length) {
       return undefined;
     }
@@ -504,7 +541,7 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
       const frac = clamp(p.frac || 0, 0, 1);
       if (frac > 0) {
         const cell = editor.notebook.cellAt(i);
-        const te = vscode.window.visibleTextEditors.find((t) => t.document === cell.document);
+        const te = cellTextEditor(editor, cell);
         if (te) {
           const line = clamp(Math.floor(frac * cell.document.lineCount), 0, cell.document.lineCount - 1);
           te.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.AtTop);
@@ -578,6 +615,20 @@ function makeNonce(): string {
   return s;
 }
 
+/**
+ * The text editor showing `cell` inside `editor`. With split editors the same cell document can
+ * be visible in several notebook editors: only the one in `editor`'s column counts.
+ */
+function cellTextEditor(editor: vscode.NotebookEditor, cell: vscode.NotebookCell): vscode.TextEditor | undefined {
+  const matches = vscode.window.visibleTextEditors.filter((t) => t.document === cell.document);
+  const same = matches.find((t) => t.viewColumn !== undefined && t.viewColumn === editor.viewColumn);
+  if (same) {
+    return same;
+  }
+  // Cell editors that report no column cannot be told apart: use one only if it is unambiguous.
+  return matches.length === 1 && matches[0].viewColumn === undefined ? matches[0] : undefined;
+}
+
 function selectedIndexes(editor: vscode.NotebookEditor): number[] {
   const out = new Set<number>();
   const count = editor.notebook.cellCount;
@@ -632,7 +683,7 @@ function countItemLines(item: vscode.NotebookCellOutputItem): number {
     // DataFrames & friends: approximate by table rows.
     const text = new TextDecoder().decode(data.subarray(0, n));
     const rows = text.match(/<tr[\s>]/gi)?.length ?? 0;
-    return rows > 0 ? rows : Math.max(1, Math.ceil(text.replace(/<[^>]*>/g, '').trim().length / 80));
+    return rows > 0 ? rows : Math.max(1, Math.ceil(text.replace(/<[^<>]*>/g, '').trim().length / 80));
   }
   let lines = 1;
   for (let i = 0; i < n && lines <= MAX_OUTPUT_LINES; i++) {

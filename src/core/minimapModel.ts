@@ -1,8 +1,8 @@
 /**
  * Pure minimap model + layout helpers (no vscode import, unit-testable).
  *
- * The layout functions are mirrored by media/minimap.js; keep LAYOUT and
- * cellHeight() in sync with LAYOUT / cellHeight() there.
+ * The layout functions are mirrored by media/minimap.js; keep LAYOUT, cellHeight(),
+ * positionToY() and yToPosition() in sync with their counterparts there.
  */
 import { MAX_LINES, MAX_OUTPUT_LINES, type MCell, type MLine, type MOutputs } from './protocol';
 import { tokenizeLine, type TokenizeState } from './tokenize';
@@ -122,8 +122,13 @@ export interface LayoutConfig {
   maxOutputLines: number;
 }
 
+/** Source lines a card draws: lines[] (capped at MAX_LINES), and at least one for an empty cell. */
+export function renderedLines(cell: Pick<MCell, 'lines'>): number {
+  return Math.max(1, cell.lines.length);
+}
+
 export function cellHeight(cell: Pick<MCell, 'lines' | 'outputs'>, cfg: LayoutConfig, lineH: number): number {
-  const n = Math.max(1, cell.lines.length);
+  const n = renderedLines(cell);
   let h = LAYOUT.headerH + LAYOUT.padTop + n * lineH + LAYOUT.padBottom;
   if (cfg.showOutputs && cell.outputs && cell.outputs.lines > 0) {
     const ol = Math.max(1, Math.min(cell.outputs.lines, cfg.maxOutputLines));
@@ -147,8 +152,17 @@ export function cellTops(heights: readonly number[]): { tops: number[]; total: n
   return { tops, total: heights.length ? y - LAYOUT.gap + LAYOUT.top : 2 * LAYOUT.top };
 }
 
-/** Maps a content y to the cell under it. Points in a gap belong to the following cell (frac 0). */
-export function yToPosition(y: number, heights: readonly number[]): { index: number; frac: number } {
+/** Offset of the first source line from the card top. */
+const SRC_OFFSET = LAYOUT.headerH + LAYOUT.padTop;
+
+/**
+ * Maps a content y to the cell under it and a frac inside its source lines (see Viewport in
+ * protocol.ts). The header maps to frac 0, everything below the source lines (outputs,
+ * padding) to frac 1. Points in a gap belong to the following cell (frac 0).
+ *
+ * `srcLines[i]` is the number of source lines card i draws (renderedLines()).
+ */
+export function yToPosition(y: number, heights: readonly number[], srcLines: readonly number[], lineH: number): { index: number; frac: number } {
   if (!heights.length) {
     return { index: 0, frac: 0 };
   }
@@ -159,15 +173,19 @@ export function yToPosition(y: number, heights: readonly number[]): { index: num
       return { index: i, frac: 0 };
     }
     if (y < top + h || i === heights.length - 1) {
-      return { index: i, frac: Math.max(0, Math.min(1, h > 0 ? (y - top) / h : 0)) };
+      const srcH = Math.max(1, srcLines[i] ?? 1) * lineH;
+      return { index: i, frac: Math.max(0, Math.min(1, (y - top - SRC_OFFSET) / srcH)) };
     }
     top += h + LAYOUT.gap;
   }
   return { index: heights.length - 1, frac: 1 };
 }
 
-/** Inverse of yToPosition. */
-export function positionToY(index: number, frac: number, heights: readonly number[]): number {
+/**
+ * Inverse of yToPosition: the y of a frac inside cell `index`'s source lines. frac 0 is the
+ * card's top edge and frac 1 its bottom edge (outputs included).
+ */
+export function positionToY(index: number, frac: number, heights: readonly number[], srcLines: readonly number[], lineH: number): number {
   if (!heights.length) {
     return LAYOUT.top;
   }
@@ -176,5 +194,13 @@ export function positionToY(index: number, frac: number, heights: readonly numbe
   for (let k = 0; k < i; k++) {
     top += heights[k] + LAYOUT.gap;
   }
-  return top + Math.max(0, Math.min(1, frac)) * heights[i];
+  const f = Math.max(0, Math.min(1, frac || 0));
+  if (f <= 0) {
+    return top;
+  }
+  if (f >= 1) {
+    return top + heights[i];
+  }
+  const srcH = Math.max(1, srcLines[i] ?? 1) * lineH;
+  return Math.min(top + heights[i], top + SRC_OFFSET + f * srcH);
 }

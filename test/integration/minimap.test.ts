@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import type { CellmapTestApi } from '../../src/extension';
-import type { ToWebview } from '../../src/core/protocol';
+import type { PostedMessage } from '../../src/minimapView';
 
 const EXTENSION_ID = 'local.notebook-cellmap';
 /** Every setting this suite may touch, as [section, key]. */
@@ -71,7 +71,7 @@ suite('Minimap', () => {
   const mm = () => api.minimap;
 
   /** Messages posted since `mark` (an index into a snapshot of the ring buffer). */
-  function postedSince(snapshot: ToWebview[]): ToWebview[] {
+  function postedSince(snapshot: PostedMessage[]): PostedMessage[] {
     const now = mm().lastPosted;
     // The ring buffer only holds the last ~20 messages; anything not in the snapshot object set is new.
     const seen = new Set(snapshot);
@@ -197,6 +197,9 @@ suite('Minimap', () => {
     const model = [...mm().lastPosted].reverse().find((m) => m.type === 'model');
     assert.ok(model && model.type === 'model');
     assert.strictEqual(model.uri, fixtureUri.toString());
+    // the ring buffer keeps only a summary of model messages
+    assert.strictEqual(model.cellCount, 9);
+    assert.ok(!('cells' in model), 'lastPosted must not retain full models');
   });
 
   test('revealCell selects the cell', async () => {
@@ -230,7 +233,9 @@ suite('Minimap', () => {
       return !!te && te.selection.active.line === 2;
     }, 8000);
     const active = vscode.window.activeTextEditor;
-    console.log(`    (revealLine: active text editor is cell 4: ${active?.document === cell.document})`);
+    const te = vscode.window.visibleTextEditors.find((t) => t.document === cell.document);
+    console.log(`    (revealLine: active text editor is cell 4: ${active?.document === cell.document}; ` +
+      `cell editor column ${te?.viewColumn}, notebook editor column ${fixtureEditor()?.viewColumn})`);
     assert.strictEqual(fixtureDoc.isDirty, false, 'revealLine must not modify the notebook');
   });
 
@@ -304,6 +309,19 @@ suite('Minimap', () => {
     assert.deepStrictEqual(cells.map((c) => c.label), [null, '1', null, '2', '3', '4', null, '5', '6']);
     await setWs('cellmap.cellNumbers', 'countMarkdown', undefined);
     await waitFor('labels restored', () => mm().lastModel?.cells[0].label === '1');
+  });
+
+  test('enabled=false: model labels still follow countMarkdown / startAt / format', async () => {
+    await showFixture();
+    await waitForModel(fixtureUri, 9);
+    await setWs('cellmap.cellNumbers', 'enabled', false);
+    await setWs('cellmap.cellNumbers', 'countMarkdown', false);
+    await waitFor('markdown labels null with numbers disabled', () => mm().lastModel?.cells[0].label === null);
+    assert.deepStrictEqual(mm().lastModel!.cells.map((c) => c.label), [null, '1', null, '2', '3', '4', null, '5', '6']);
+    // the same labels Go to Cell uses
+    assert.deepStrictEqual(mm().lastModel!.cells.map((c) => c.label), api.cellNumbers.getLabels(fixtureDoc));
+    await setWs('cellmap.cellNumbers', 'format', 'C{n}');
+    await waitFor('format applied with numbers disabled', () => mm().lastModel?.cells[1].label === 'C1');
   });
 
   test('cellNumbers.format and startAt flow into model labels', async () => {
@@ -446,6 +464,27 @@ suite('Minimap', () => {
     await waitForModel(fixtureUri, 9);
     await waitFor('model posted after reopen', () =>
       postedSince(snap).some((m) => m.type === 'model' && m.uri === fixtureUri.toString()));
+  });
+
+  test('hidden view: no model is built; re-showing posts exactly one model', async () => {
+    await showFixture();
+    await vscode.commands.executeCommand('cellmap.showMinimap');
+    await waitForModel(fixtureUri, 9);
+    const before = mm().lastModel;
+    await vscode.commands.executeCommand('workbench.action.closeAuxiliaryBar');
+    const view = (mm() as unknown as { view?: vscode.WebviewView }).view;
+    await waitFor('view hidden', () => !view || !view.visible);
+    // a change that would rebuild the model while visible
+    await setWs('cellmap.cellNumbers', 'startAt', 0);
+    await sleep(400);
+    assert.strictEqual(mm().lastModel, before, 'no model built while hidden');
+    const snap = [...mm().lastPosted];
+    await vscode.commands.executeCommand('cellmap.showMinimap');
+    await waitFor('model posted after re-show', () => postedSince(snap).some((m) => m.type === 'model'), 15000);
+    await waitFor('0-based labels after re-show', () => mm().lastModel?.cells[0].label === '0');
+    await sleep(500);
+    const models = postedSince(snap).filter((m) => m.type === 'model');
+    assert.strictEqual(models.length, 1, `model messages after re-show: ${models.length}`);
   });
 
   test('fixture notebook is never modified', () => {

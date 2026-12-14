@@ -8,13 +8,8 @@
 
   /* global acquireVsCodeApi */
   const host = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : (function () {
-    let state;
     const posted = (window.__minimapPosted = []);
-    return {
-      postMessage(m) { posted.push(m); },
-      getState() { return state; },
-      setState(s) { state = s; },
-    };
+    return { postMessage(m) { posted.push(m); } };
   })();
 
   // ---------------------------------------------------------------------------
@@ -240,10 +235,23 @@
     return ans;
   }
 
+  // A frac is a position inside a cell's source lines (see Viewport in protocol.ts), mapped
+  // onto the card's source-lines region. frac 0 / 1 are the card's top / bottom edges.
+  // Mirrors positionToY / yToPosition in minimapModel.ts.
+
+  /** Top of card i's source lines and their height (content px). */
+  function srcRegion(i) {
+    return { top: tops[i] + LAYOUT.headerH + LAYOUT.padTop, h: Math.max(1, cells[i].lines.length) * LINE_H };
+  }
+
   function positionToY(index, frac) {
     if (!tops.length) { return LAYOUT.top; }
     const i = clamp(Math.floor(index), 0, tops.length - 1);
-    return tops[i] + clamp(frac, 0, 1) * heights[i];
+    const f = clamp(frac || 0, 0, 1);
+    if (f <= 0) { return tops[i]; }
+    if (f >= 1) { return tops[i] + heights[i]; }
+    const r = srcRegion(i);
+    return Math.min(tops[i] + heights[i], r.top + f * r.h);
   }
 
   function yToPosition(y) {
@@ -251,7 +259,8 @@
     const i = cellAtY(y);
     if (y < tops[i]) { return { index: i, frac: 0 }; }
     if (y >= tops[i] + heights[i] && i < tops.length - 1) { return { index: i + 1, frac: 0 }; }
-    return { index: i, frac: clamp((y - tops[i]) / heights[i], 0, 1) };
+    const r = srcRegion(i);
+    return { index: i, frac: clamp((y - r.top) / r.h, 0, 1) };
   }
 
   function viewportTarget() {
@@ -700,6 +709,10 @@
 
   canvas.addEventListener('pointermove', (e) => {
     const p = localPoint(e);
+    if (press && press.id === e.pointerId && e.buttons === 0) {
+      // The button was released where we never heard about it (outside the webview, lost capture...).
+      endPress(e, true);
+    }
     if (press && press.id === e.pointerId) {
       if (!press.dragging && Math.abs(p.y - press.y0) > 3 && slider.valid) {
         press.dragging = true;
@@ -737,7 +750,6 @@
         pendingViewport = null;
         setSlider(viewportTarget(), true);
       }
-      saveState();
     } else if (!cancelled && pr.hit) {
       const h = pr.hit;
       const c = cells[h.index];
@@ -752,6 +764,8 @@
   }
   canvas.addEventListener('pointerup', (e) => endPress(e, false));
   canvas.addEventListener('pointercancel', (e) => endPress(e, true));
+  // Capture can be lost without a pointerup (window blur, the element hidden...): finish the drag.
+  canvas.addEventListener('lostpointercapture', (e) => endPress(e, true));
   canvas.addEventListener('pointerleave', () => {
     if (press) { return; }
     hover = { index: -1, onSlider: false };
@@ -916,7 +930,6 @@
         if (press && press.dragging) { pendingViewport = msg.viewport; return; }
         viewport = msg.viewport;
         setSlider(viewportTarget(), true);
-        saveState();
         break;
       case 'empty':
         cells = [];
@@ -932,9 +945,6 @@
     }
     requestDraw();
   });
-  function saveState() {
-    host.setState({ viewport: viewport });
-  }
 
   // ---------------------------------------------------------------------------
   // Sizing, theme, DPR
@@ -980,7 +990,5 @@
   resize();
   updateAria();
 
-  const saved = host.getState();
-  if (saved && saved.viewport) { viewport = saved.viewport; }
   host.postMessage({ type: 'ready' });
 })();
