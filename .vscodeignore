@@ -6,7 +6,6 @@
 .vscode-test.mjs
 .vscode-test/**
 .vscode/**
-images/**
 node_modules/**
 out/test/**
 package-lock.json
