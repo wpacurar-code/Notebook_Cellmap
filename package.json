@@ -1,0 +1,167 @@
+{
+  "name": "notebook-cellmap",
+  "displayName": "Notebook Cellmap",
+  "description": "Cell numbers on every notebook cell, plus a live minimap for notebooks.",
+  "version": "0.1.0",
+  "publisher": "local",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Notebooks",
+    "Visualization"
+  ],
+  "keywords": [
+    "notebook",
+    "jupyter",
+    "minimap",
+    "cell numbers"
+  ],
+  "main": "./out/src/extension.js",
+  "activationEvents": [
+    "onNotebook:*"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "cellmap",
+          "title": "Cellmap",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "cellmap": [
+        {
+          "type": "webview",
+          "id": "cellmap.minimap",
+          "name": "Notebook Map",
+          "icon": "media/icon.svg",
+          "contextualTitle": "Cellmap"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "cellmap.goToCell",
+        "title": "Go to Cell…",
+        "category": "Cellmap",
+        "icon": "$(symbol-number)"
+      },
+      {
+        "command": "cellmap.toggleCellNumbers",
+        "title": "Toggle Cell Numbers",
+        "category": "Cellmap"
+      },
+      {
+        "command": "cellmap.toggleInlineBadges",
+        "title": "Toggle Inline Cell Number Badges",
+        "category": "Cellmap"
+      },
+      {
+        "command": "cellmap.showMinimap",
+        "title": "Show Notebook Minimap",
+        "category": "Cellmap",
+        "icon": "$(map)"
+      }
+    ],
+    "menus": {
+      "notebook/toolbar": [
+        {
+          "command": "cellmap.goToCell",
+          "group": "navigation/cellmap"
+        },
+        {
+          "command": "cellmap.showMinimap",
+          "group": "navigation/cellmap"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "cellmap.goToCell",
+        "key": "ctrl+alt+g",
+        "mac": "cmd+alt+g",
+        "when": "notebookEditorFocused"
+      }
+    ],
+    "configuration": {
+      "title": "Notebook Cellmap",
+      "properties": {
+        "cellmap.cellNumbers.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show a cell number in each notebook cell's status bar."
+        },
+        "cellmap.cellNumbers.startAt": {
+          "type": "number",
+          "enum": [
+            0,
+            1
+          ],
+          "default": 1,
+          "description": "Number of the first cell."
+        },
+        "cellmap.cellNumbers.countMarkdown": {
+          "type": "boolean",
+          "default": true,
+          "description": "Number markdown cells too. When off, only code cells are numbered (markdown cells show no number)."
+        },
+        "cellmap.cellNumbers.format": {
+          "type": "string",
+          "default": "{n}",
+          "markdownDescription": "Label format. `{n}` is the cell number, `{total}` the number of numbered cells. Examples: `{n}`, `Cell {n}`, `{n}/{total}`."
+        },
+        "cellmap.cellNumbers.inlineBadge": {
+          "type": "boolean",
+          "default": false,
+          "description": "Also show the cell number as a small badge before the first line of each cell's code."
+        },
+        "cellmap.minimap.scale": {
+          "type": "string",
+          "enum": [
+            "fit",
+            "proportional"
+          ],
+          "enumDescriptions": [
+            "Squeeze the whole notebook into the minimap view.",
+            "Draw at a fixed scale; the minimap scrolls along with the notebook."
+          ],
+          "default": "proportional",
+          "description": "How the minimap scales the notebook."
+        },
+        "cellmap.minimap.showOutputs": {
+          "type": "boolean",
+          "default": true,
+          "description": "Draw cell outputs in the minimap."
+        },
+        "cellmap.minimap.showCellNumbers": {
+          "type": "boolean",
+          "default": true,
+          "description": "Draw cell numbers in the minimap."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test:unit": "node --test test/unit/",
+    "pretest": "npm run compile",
+    "test": "npm run test:unit && vscode-test",
+    "package": "vsce package --allow-missing-repository --skip-license"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.12",
+    "@types/vscode": "1.100.0",
+    "@vscode/test-cli": "^0.0.16",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
+    "mocha": "^12.0.3",
+    "typescript": "^7.0.2"
+  }
+}
