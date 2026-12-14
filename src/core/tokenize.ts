@@ -168,7 +168,9 @@ function tokenizeCode(raw: string, languageId: string, state: TokenizeState): { 
     i = close + 2;
   }
 
-  while (i < n && i < MAX_COLS) {
+  // Scan the whole budget (n <= SCAN_LIMIT): runs past MAX_COLS are clipped by Runs.add, but a
+  // string / block comment opened beyond the visible columns must still carry over to the next line.
+  while (i < n) {
     const c = s[i];
     if (isSpace(c)) { i++; continue; }
     const c2 = s[i + 1];
@@ -245,7 +247,8 @@ function tokenizeCode(raw: string, languageId: string, state: TokenizeState): { 
     // Operators / punctuation
     let j = i + 1;
     while (j < n && !isSpace(s[j]) && !isIdent(s[j]) && !'"\'`#@'.includes(s[j]) &&
-           !(s[j] === '/' && (s[j + 1] === '/' || s[j + 1] === '*'))) {
+           !(s[j] === '/' && (s[j + 1] === '/' || s[j + 1] === '*')) &&
+           !(style === 'sql' && s[j] === '-' && s[j + 1] === '-')) {
       j++;
     }
     runs.add(i, j, 'op');

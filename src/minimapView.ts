@@ -69,6 +69,8 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
       view.onDidChangeVisibility(() => {
         if (view.visible) {
           this.postAll();
+        } else {
+          this.endDrag();
         }
       }),
       view.onDidDispose(() => {
@@ -134,6 +136,15 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     this.viewDisposables = [];
     this.clearTimers();
     this.view = undefined;
+  }
+
+  private endDrag(): void {
+    if (this.scrollTimer) { clearTimeout(this.scrollTimer); this.scrollTimer = undefined; }
+    if (this.dragEndTimer) { clearTimeout(this.dragEndTimer); this.dragEndTimer = undefined; }
+    this.pendingScroll = undefined;
+    this.dragging = false;
+    this.ignoreViewportUntil = 0;
+    this.lastScrollIndex = -1;
   }
 
   private clearTimers(): void {
@@ -379,6 +390,9 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     }
     switch (msg.type) {
       case 'ready':
+        // A freshly loaded webview cannot be mid-drag: if the previous one was torn down while
+        // dragging (hidden with retainContextWhenHidden=false), its final scrollTo never arrived.
+        this.endDrag();
         this.postAll();
         break;
       case 'revealCell':

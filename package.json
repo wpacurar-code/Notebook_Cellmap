@@ -85,7 +85,7 @@
         "command": "cellmap.goToCell",
         "key": "ctrl+alt+g",
         "mac": "cmd+alt+g",
-        "when": "notebookEditorFocused"
+        "when": "notebookEditorFocused && !inputFocus"
       }
     ],
     "configuration": {
@@ -147,12 +147,13 @@
     }
   },
   "scripts": {
+    "vscode:prepublish": "npm run compile",
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "test:unit": "node --test test/unit/",
     "pretest": "npm run compile",
     "test": "npm run test:unit && vscode-test",
-    "package": "vsce package --allow-missing-repository --skip-license"
+    "package": "vsce package --allow-missing-repository"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
