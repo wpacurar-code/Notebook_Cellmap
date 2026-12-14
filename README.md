@@ -2,7 +2,7 @@
 
 Cell numbers on every notebook cell, plus a live **minimap** for notebooks (VS Code has a minimap for code files but not for notebooks).
 
-Personal extension, not published to the Marketplace.
+Personal extension, not published to the Marketplace. Requires VS Code 1.150+.
 
 <p>
   <img src="images/minimap-dark.png" alt="Minimap, dark theme" width="280">
@@ -14,7 +14,7 @@ Personal extension, not published to the Marketplace.
 
 ### Cell numbers
 - Each cell's status bar (the strip under the cell) shows its number, e.g. `# 3`. Hovering it shows *Cell 3 of 12 · python · 18 lines*.
-- Click the number, press **Ctrl+Alt+G**, or use the `#` button in the notebook toolbar to open **Go to Cell…**. It's a quick pick that lists every cell with its first line and previews each cell as you move through the list. You can also type a number.
+- Click the number, press **Ctrl+Alt+G** (when the cursor isn't inside a cell editor), or use the `#` button in the notebook toolbar to open **Go to Cell…**. It's a quick pick that lists every cell with its first line and previews each cell as you move through the list. You can also type a number.
 - Optional inline badge: a small numbered pill drawn before the first line of each cell (`cellmap.cellNumbers.inlineBadge`).
 - Works for every notebook type (Jupyter `.ipynb` and others).
 

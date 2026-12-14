@@ -153,7 +153,7 @@
     "test:unit": "node --test test/unit/",
     "pretest": "npm run compile",
     "test": "npm run test:unit && vscode-test",
-    "package": "vsce package --allow-missing-repository"
+    "package": "vsce package --allow-missing-repository --no-rewrite-relative-links"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",
