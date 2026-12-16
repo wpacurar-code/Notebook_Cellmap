@@ -263,6 +263,18 @@
     return { index: i, frac: clamp((y - r.top) / r.h, 0, 1) };
   }
 
+  /**
+   * Content y to scroll to the top of the notebook while the slider is dragged to `top`
+   * (unclamped). Mirrors dragTarget in minimapModel.ts, see there for the reasoning.
+   */
+  function dragTarget(top, from, maxTop, height) {
+    if (top <= from) { return clamp(top, 0, maxTop); }
+    if (top >= maxTop) { return maxTop + height; }
+    const start = Math.max(from, maxTop - height, 0);
+    if (top <= start) { return Math.max(0, top); }
+    return top + height * (top - start) / (maxTop - start);
+  }
+
   function viewportTarget() {
     if (!viewport || !cells.length) { return null; }
     const top = positionToY(viewport.startCell, viewport.startFrac);
@@ -689,8 +701,8 @@
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
 
-  function sendScroll(final) {
-    const p = yToPosition(slider.top);
+  function sendScroll(y, final) {
+    const p = yToPosition(y);
     host.postMessage({ type: 'scrollTo', index: p.index, frac: p.frac, final: final });
   }
 
@@ -703,6 +715,7 @@
     press = {
       id: e.pointerId, x0: p.x, y0: p.y, onSlider: onSlider(p.y), dragging: false,
       hit: hitTest(p.x, p.y), top0: slider.top, height: slider.valid ? slider.bot - slider.top : 0,
+      from: slider.top, target: slider.top,
     };
     e.preventDefault();
   });
@@ -720,16 +733,19 @@
         if (!press.onSlider) {
           // grab the slider by its middle at the pointer position
           press.top0 = (press.y0 + scrollTop) / scale - press.height / 2;
+          press.from = 0; // the notebook is not at top0 yet
         }
       }
       if (press.dragging) {
         const f = dragFactor();
         const maxTop = Math.max(0, total - LAYOUT.top - press.height);
-        const top = clamp(press.top0 + (p.y - press.y0) / f, 0, maxTop);
+        const raw = press.top0 + (p.y - press.y0) / f;
+        const top = clamp(raw, 0, maxTop);
         anim = null;
         slider.top = top;
         slider.bot = top + press.height;
-        sendScroll(false);
+        press.target = dragTarget(raw, press.from, maxTop, press.height);
+        sendScroll(press.target, false);
         requestDraw();
       }
       return;
@@ -744,7 +760,7 @@
     canvas.classList.remove('is-dragging');
     try { canvas.releasePointerCapture(e.pointerId); } catch (_) { /* ignore */ }
     if (pr.dragging) {
-      sendScroll(true);
+      sendScroll(pr.target, true);
       if (pendingViewport) {
         viewport = pendingViewport;
         pendingViewport = null;

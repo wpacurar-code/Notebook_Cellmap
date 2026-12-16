@@ -11,6 +11,7 @@ const {
   cellTops,
   yToPosition,
   positionToY,
+  dragTarget,
   renderedLines,
   LAYOUT,
   IMAGE_LINES,
@@ -250,6 +251,49 @@ describe('layout', () => {
       const v = p.index + p.frac;
       assert.ok(v >= prev, `non-monotonic at y=${y}`);
       prev = v;
+    }
+  });
+});
+
+describe('dragTarget', () => {
+  const maxTop = 400;
+  const height = 100;
+
+  test('follows the slider until the last slider height of travel', () => {
+    for (const top of [0, 50, 299, 300]) {
+      assert.equal(dragTarget(top, 0, maxTop, height), top);
+    }
+  });
+
+  test('the end of the travel is the end of the last cell', () => {
+    const heights = [60, 200, 40];
+    const src = [5, 20, 3];
+    const bottom = cellTops(heights).total - LAYOUT.top;
+    const h = heights[heights.length - 1] + 40; // slider taller than the last card
+    const end = dragTarget(bottom - h, 0, bottom - h, h);
+    assert.equal(end, bottom);
+    assert.deepEqual(yToPosition(end, heights, src, 3), { index: heights.length - 1, frac: 1 });
+  });
+
+  test('pulling down reaches the end even when the slider is already at the bottom', () => {
+    assert.equal(dragTarget(maxTop + 1, maxTop, maxTop, height), maxTop + height);
+    assert.equal(dragTarget(7, 6, 6, height), 6 + height); // slider covers the whole map
+  });
+
+  test('moving up from where the drag began follows the slider, with no dead zone', () => {
+    assert.equal(dragTarget(maxTop - 1, maxTop, maxTop, height), maxTop - 1);
+    assert.equal(dragTarget(350, 380, maxTop, height), 350);
+    assert.equal(dragTarget(-20, 380, maxTop, height), 0);
+  });
+
+  test('is monotonic and continuous from any starting point below maxTop', () => {
+    for (const from of [0, 150, 320, 390]) {
+      let prev = dragTarget(-10, from, maxTop, height);
+      for (let top = -10; top <= maxTop + 10; top += 0.25) {
+        const y = dragTarget(top, from, maxTop, height);
+        assert.ok(y >= prev && y - prev < 4, `from=${from} top=${top}: ${prev} -> ${y}`);
+        prev = y;
+      }
     }
   });
 });

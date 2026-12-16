@@ -204,3 +204,30 @@ export function positionToY(index: number, frac: number, heights: readonly numbe
   const srcH = Math.max(1, srcLines[i] ?? 1) * lineH;
   return Math.min(top + heights[i], top + SRC_OFFSET + f * srcH);
 }
+
+/**
+ * Content y to scroll to the top of the notebook while the slider is dragged.
+ *
+ * The slider's top edge stops at `maxTop` (its bottom edge on the last card), usually several
+ * cells before the end. Scrolling that cell to the top only shows the end of the notebook if the
+ * cells below it fit on screen, and they often do not: cards are not proportional to real cell
+ * heights (a chart is a few px here). So over the last slider height of travel the target runs
+ * ahead from the slider's top edge to its bottom edge, and the end of the travel is always the
+ * end of the notebook. Moving up from where the drag began follows the top edge exactly.
+ *
+ * @param top unclamped slider top under the pointer
+ * @param from slider top the notebook was showing when the drag began
+ */
+export function dragTarget(top: number, from: number, maxTop: number, height: number): number {
+  if (top <= from) {
+    return Math.max(0, Math.min(maxTop, top));
+  }
+  if (top >= maxTop) {
+    return maxTop + height;
+  }
+  const start = Math.max(from, maxTop - height, 0);
+  if (top <= start) {
+    return Math.max(0, top);
+  }
+  return top + (height * (top - start)) / (maxTop - start);
+}

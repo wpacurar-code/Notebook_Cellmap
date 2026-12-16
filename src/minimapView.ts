@@ -532,7 +532,8 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
       return;
     }
     this.lastScrollAt = Date.now();
-    if (i !== this.lastScrollIndex) {
+    // The final one is always repeated: outputs rendered during the drag may have moved the cell.
+    if (final || i !== this.lastScrollIndex) {
       this.lastScrollIndex = i;
       editor.revealRange(new vscode.NotebookRange(i, i + 1), vscode.NotebookEditorRevealType.AtTop);
     }
@@ -544,7 +545,11 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
         const te = cellTextEditor(editor, cell);
         if (te) {
           const line = clamp(Math.floor(frac * cell.document.lineCount), 0, cell.document.lineCount - 1);
-          te.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.AtTop);
+          // At the very end a visible last line means we are there; revealing it could scroll back up.
+          const atEnd = frac >= 1 && i === editor.notebook.cellCount - 1;
+          if (!atEnd || !te.visibleRanges.some((r) => r.start.line <= line && line <= r.end.line)) {
+            te.revealRange(new vscode.Range(line, 0, line, 0), vscode.TextEditorRevealType.AtTop);
+          }
         }
       }
     }
