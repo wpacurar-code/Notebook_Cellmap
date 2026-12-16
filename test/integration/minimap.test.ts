@@ -104,7 +104,7 @@ suite('Minimap', () => {
     settingsDirExisted = fs.existsSync(vscodeDir);
     settingsFileExisted = fs.existsSync(settingsFile);
 
-    fixtureUri = vscode.Uri.joinPath(folder.uri, 'sample.ipynb');
+    fixtureUri = vscode.Uri.joinPath(folder.uri, 'basic.ipynb');
     fixtureDoc = await vscode.workspace.openNotebookDocument(fixtureUri);
     await vscode.window.showNotebookDocument(fixtureDoc);
 

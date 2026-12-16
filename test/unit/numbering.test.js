@@ -10,7 +10,7 @@ const {
   DEFAULT_NUMBERING,
 } = require('../../out/src/core/numbering.js');
 
-// Same layout as test/fixtures/sample.ipynb: m c m c c c m c c
+// Same layout as test/fixtures/basic.ipynb: m c m c c c m c c
 const KINDS = ['markup', 'code', 'markup', 'code', 'code', 'code', 'markup', 'code', 'code'];
 
 describe('computeNumbers', () => {
