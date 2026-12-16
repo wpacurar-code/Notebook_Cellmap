@@ -551,10 +551,10 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
     const nonce = makeNonce();
     const csp = [
       `default-src 'none'`,
-      `img-src ${webview.cspSource} data:`,
-      `style-src ${webview.cspSource}`,
+      `style-src 'nonce-${nonce}'`,
       `script-src 'nonce-${nonce}'`,
-      `font-src ${webview.cspSource}`,
+      `base-uri 'none'`,
+      `form-action 'none'`,
     ].join('; ');
     return `<!DOCTYPE html>
 <html lang="en">
@@ -562,7 +562,7 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp};">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<link rel="stylesheet" href="${css}">
+<link nonce="${nonce}" rel="stylesheet" href="${css}">
 <title>Notebook Map</title>
 </head>
 <body>
@@ -585,12 +585,8 @@ function clamp(v: number, lo: number, hi: number): number {
 }
 
 function makeNonce(): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-  let s = '';
-  for (let i = 0; i < 32; i++) {
-    s += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return s;
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** The text editor for `cell` in `editor`; split editors can show the same cell twice. */

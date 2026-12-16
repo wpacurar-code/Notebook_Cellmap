@@ -20,10 +20,14 @@ Requires VS Code 1.150+ and Node.js. Not on the Marketplace, so build it from so
 ```bash
 git clone https://github.com/wpacurar-code/Notebook_Cellmap.git
 cd Notebook_Cellmap
-npm install
+npm ci --ignore-scripts
 npm run package
 code --install-extension notebook-cellmap-0.1.0.vsix
 ```
+
+## Privacy and security
+
+Runs entirely locally.
 
 ## Settings
 
