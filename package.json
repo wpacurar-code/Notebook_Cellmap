@@ -3,7 +3,7 @@
   "displayName": "Notebook Cellmap",
   "description": "Cell numbers on every notebook cell, plus a live minimap for notebooks.",
   "version": "0.1.0",
-  "publisher": "local",
+  "publisher": "wpacurar-code",
   "private": true,
   "license": "MIT",
   "repository": {

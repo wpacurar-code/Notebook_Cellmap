@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import type { CellmapTestApi } from '../../src/extension';
 import type { PostedMessage } from '../../src/minimapView';
 
-const EXTENSION_ID = 'local.notebook-cellmap';
+const EXTENSION_ID = 'wpacurar-code.notebook-cellmap';
 /** Every setting this suite may touch, as [section, key]. */
 const SETTINGS: [string, string][] = [
   ['cellmap.minimap', 'scale'],

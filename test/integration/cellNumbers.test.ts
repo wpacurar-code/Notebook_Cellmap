@@ -4,7 +4,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { CellmapTestApi } from '../../src/extension';
 
-const EXTENSION_ID = 'local.notebook-cellmap';
+const EXTENSION_ID = 'wpacurar-code.notebook-cellmap';
 const SECTION = 'cellmap.cellNumbers';
 const SETTING_KEYS = ['enabled', 'startAt', 'countMarkdown', 'format', 'inlineBadge'] as const;
 /** Fixture layout: m c m c c c m c c */
