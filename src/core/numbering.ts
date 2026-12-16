@@ -9,8 +9,6 @@ export interface NumberingOptions {
   format: string;
 }
 
-export const DEFAULT_NUMBERING: NumberingOptions = { startAt: 1, countMarkdown: true, format: '{n}' };
-
 /** null = not numbered. */
 export function computeNumbers(kinds: readonly CellKindLite[], opts: NumberingOptions): (number | null)[] {
   let next = opts.startAt;

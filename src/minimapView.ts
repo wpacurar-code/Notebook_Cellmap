@@ -547,6 +547,7 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
   private html(webview: vscode.Webview): string {
     const media = vscode.Uri.joinPath(this.extensionUri, 'media');
     const css = webview.asWebviewUri(vscode.Uri.joinPath(media, 'minimap.css'));
+    const layoutJs = webview.asWebviewUri(vscode.Uri.joinPath(media, 'layout.js'));
     const js = webview.asWebviewUri(vscode.Uri.joinPath(media, 'minimap.js'));
     const nonce = makeNonce();
     const csp = [
@@ -574,6 +575,7 @@ export class MinimapViewProvider implements vscode.WebviewViewProvider, vscode.D
   </div>
   <div id="tip" class="mm-tip" role="tooltip" hidden></div>
 </div>
+<script nonce="${nonce}" src="${layoutJs}"></script>
 <script nonce="${nonce}" src="${js}"></script>
 </body>
 </html>`;

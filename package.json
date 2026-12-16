@@ -6,6 +6,10 @@
   "publisher": "local",
   "private": true,
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/wpacurar-code/Notebook_Cellmap.git"
+  },
   "engines": {
     "vscode": "^1.150.0"
   },
@@ -153,7 +157,7 @@
     "test:unit": "node --test test/unit/",
     "pretest": "npm run compile",
     "test": "npm run test:unit && vscode-test",
-    "package": "vsce package --allow-missing-repository --no-rewrite-relative-links"
+    "package": "vsce package"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

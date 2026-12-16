@@ -50,7 +50,7 @@ export type ToWebview =
   | { type: 'selection'; selected: number[] }
   | { type: 'viewport'; viewport: Viewport }
   | { type: 'config'; config: WebviewMinimapConfig }
-  | { type: 'empty'; reason: 'noNotebook' | 'disabled' };
+  | { type: 'empty'; reason: 'noNotebook' };
 
 export type FromWebview =
   | { type: 'ready' }

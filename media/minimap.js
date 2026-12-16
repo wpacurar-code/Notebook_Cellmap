@@ -1,27 +1,17 @@
 // Minimap webview renderer. Plain JS, no bundler.
-// Messages: src/core/protocol.ts. Layout is duplicated from src/core/minimapModel.ts; keep in sync.
+// Messages: src/core/protocol.ts. Layout: layout.js.
 (function () {
   'use strict';
 
-  // ---------------------------------------------------------------------------
-  // Host bridge (stubbed in test/harness/preview.html)
+  /* global acquireVsCodeApi, CellmapLayout */
+  const host = acquireVsCodeApi();
+  const { LAYOUT, LINE_H, outputLines, createLayout, dragTarget } = CellmapLayout;
 
-  /* global acquireVsCodeApi */
-  const host = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : (function () {
-    const posted = (window.__minimapPosted = []);
-    return { postMessage(m) { posted.push(m); } };
-  })();
-
-  // ---------------------------------------------------------------------------
-  // Layout constants (unscaled CSS px)
-
-  const LAYOUT = { top: 6, gap: 5, headerH: 16, padTop: 1, padBottom: 5, outGap: 3, outPad: 3 };
-  const LINE_H = 3;          // line pitch
   const BAR_H = 2;           // code bar thickness
   const CARD_MX = 6;         // card horizontal margin
   const CARD_R = 4;          // card corner radius
   const INNER_X = 9;         // code x offset inside the card
-  const IMAGE_LINES = 8;     // output lines attributed to an image
+  const IMAGE_LINES = 8;     // same as in minimapModel.ts
   const ANIM_MS = 120;
   const WHEEL_PX_PER_CELL = 80;
 
@@ -46,9 +36,7 @@
   let viewport = null;
   let pendingViewport = null;    // viewport received while dragging
 
-  let heights = [];
-  let tops = [];
-  let total = 0;
+  let layout = createLayout([], cfg);
   let scale = 1;
 
   let W = 0, H = 0, dpr = 1;
@@ -146,7 +134,7 @@
       card: css(card),
       cardSel: css(mix(card, focus, dark ? 0.09 : 0.06)),
       cardHover: css(mix(card, fg, 0.025)),
-      border: css(border, hc ? 1 : (dark ? 1 : 1)),
+      border: css(border),
       borderHover: css(hc ? border : mix(border, fg, 0.22)),
       borderSel: css(hc ? focus : mix(border, focus, 0.55)),
       focus: css(focus),
@@ -197,87 +185,24 @@
   // ---------------------------------------------------------------------------
   // Layout
 
-  function cellHeight(c) {
-    const n = Math.max(1, c.lines.length);
-    let h = LAYOUT.headerH + LAYOUT.padTop + n * LINE_H + LAYOUT.padBottom;
-    const ol = outputLines(c);
-    if (ol > 0) { h += LAYOUT.outGap + ol * LINE_H + 2 * LAYOUT.outPad; }
-    return h;
-  }
-
-  function outputLines(c) {
-    if (!cfg.showOutputs || !c.outputs || c.outputs.lines <= 0) { return 0; }
-    return Math.max(1, Math.min(c.outputs.lines, cfg.maxOutputLines));
-  }
-
   function relayout() {
-    heights = cells.map(cellHeight);
-    tops = new Array(heights.length);
-    let y = LAYOUT.top;
-    for (let i = 0; i < heights.length; i++) {
-      tops[i] = y;
-      y += heights[i] + LAYOUT.gap;
-    }
-    total = heights.length ? y - LAYOUT.gap + LAYOUT.top : 2 * LAYOUT.top;
-    scale = cfg.scale === 'fit' && total > 0 && H > 0 ? Math.min(1, H / total) : 1;
+    layout = createLayout(cells, cfg);
+    scale = cfg.scale === 'fit' && H > 0 ? Math.min(1, H / layout.total) : 1;
     const cardW = W - 2 * CARD_MX;
     charW = clamp((cardW - INNER_X - 8) / 96, 0.8, 2);
   }
 
-  /** Index of the last card whose top is <= y (content coordinates). */
-  function cellAtY(y) {
-    let lo = 0, hi = tops.length - 1, ans = 0;
-    while (lo <= hi) {
-      const mid = (lo + hi) >> 1;
-      if (tops[mid] <= y) { ans = mid; lo = mid + 1; } else { hi = mid - 1; }
-    }
-    return ans;
-  }
-
-  /** Source-lines area of card i (content px). */
-  function srcRegion(i) {
-    return { top: tops[i] + LAYOUT.headerH + LAYOUT.padTop, h: Math.max(1, cells[i].lines.length) * LINE_H };
-  }
-
-  function positionToY(index, frac) {
-    if (!tops.length) { return LAYOUT.top; }
-    const i = clamp(Math.floor(index), 0, tops.length - 1);
-    const f = clamp(frac || 0, 0, 1);
-    if (f <= 0) { return tops[i]; }
-    if (f >= 1) { return tops[i] + heights[i]; }
-    const r = srcRegion(i);
-    return Math.min(tops[i] + heights[i], r.top + f * r.h);
-  }
-
-  function yToPosition(y) {
-    if (!tops.length) { return { index: 0, frac: 0 }; }
-    const i = cellAtY(y);
-    if (y < tops[i]) { return { index: i, frac: 0 }; }
-    if (y >= tops[i] + heights[i] && i < tops.length - 1) { return { index: i + 1, frac: 0 }; }
-    const r = srcRegion(i);
-    return { index: i, frac: clamp((y - r.top) / r.h, 0, 1) };
-  }
-
-  /** See dragTarget in minimapModel.ts. */
-  function dragTarget(top, from, maxTop, height) {
-    if (top <= from) { return clamp(top, 0, maxTop); }
-    if (top >= maxTop) { return maxTop + height; }
-    const start = Math.max(from, maxTop - height, 0);
-    if (top <= start) { return Math.max(0, top); }
-    return top + height * (top - start) / (maxTop - start);
-  }
-
   function viewportTarget() {
     if (!viewport || !cells.length) { return null; }
-    const top = positionToY(viewport.startCell, viewport.startFrac);
-    let bot = positionToY(viewport.endCell, viewport.endFrac);
+    const top = layout.positionToY(viewport.startCell, viewport.startFrac);
+    let bot = layout.positionToY(viewport.endCell, viewport.endFrac);
     if (bot < top + 4) { bot = top + 4; }
     return { top, bot };
   }
 
   /** Map's own scroll offset (canvas px), keeping the slider in view. */
   function computeScrollTop() {
-    const C = total * scale;
+    const C = layout.total * scale;
     if (C <= H || !slider.valid) { return C <= H ? 0 : clamp(scrollTop, 0, C - H); }
     const S = (slider.bot - slider.top) * scale;
     if (S >= C) { return 0; }
@@ -287,7 +212,7 @@
 
   /** Screen px per content px while dragging. */
   function dragFactor() {
-    const C = total * scale;
+    const C = layout.total * scale;
     if (C <= H) { return scale; }
     const S = (slider.bot - slider.top) * scale;
     const f = scale * (H - S) / (C - S);
@@ -346,7 +271,6 @@
 
   function draw() {
     rafPending = false;
-    const t0 = performance.now();
     const animating = stepAnim(performance.now());
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
@@ -356,11 +280,10 @@
     const y0 = scrollTop / scale;
     const y1 = (scrollTop + H) / scale;
     const buckets = newBuckets();
-    for (let i = cellAtY(y0); i < cells.length && tops[i] <= y1; i++) {
+    for (let i = layout.cellAtY(y0); i < cells.length && layout.tops[i] <= y1; i++) {
       drawCard(i, buckets);
     }
     drawSlider();
-    window.__minimapDrawMs = performance.now() - t0;
     if (animating) { requestDraw(); }
   }
 
@@ -368,8 +291,8 @@
 
   function drawCard(i, buckets) {
     const c = cells[i];
-    const sy = tops[i] * scale - scrollTop;
-    const sh = heights[i] * scale;
+    const sy = layout.tops[i] * scale - scrollTop;
+    const sh = layout.heights[i] * scale;
     const x = CARD_MX;
     const w = W - 2 * CARD_MX;
     const hovered = hover.index === i && !press;
@@ -459,7 +382,7 @@
     ctx.globalAlpha = 1;
 
     // outputs
-    const ol = outputLines(c);
+    const ol = outputLines(c, cfg);
     if (ol > 0) {
       drawOutputs(c, i, x, w, linesTop + Math.max(1, n) * pitch + LAYOUT.outGap * scale, ol);
     }
@@ -667,9 +590,9 @@
   function hitTest(sx, sy) {
     if (!cells.length) { return null; }
     const cy = (sy + scrollTop) / scale;
-    const i = cellAtY(cy);
-    const local = cy - tops[i];
-    if (local < 0 || local > heights[i] || sx < CARD_MX || sx > W - CARD_MX) {
+    const i = layout.cellAtY(cy);
+    const local = cy - layout.tops[i];
+    if (local < 0 || local > layout.heights[i] || sx < CARD_MX || sx > W - CARD_MX) {
       return { index: i, region: 'gap', line: 0 };
     }
     if (local < LAYOUT.headerH) { return { index: i, region: 'header', line: 0 }; }
@@ -694,7 +617,7 @@
   }
 
   function sendScroll(y, final) {
-    const p = yToPosition(y);
+    const p = layout.yToPosition(y);
     host.postMessage({ type: 'scrollTo', index: p.index, frac: p.frac, final: final });
   }
 
@@ -730,7 +653,7 @@
       }
       if (press.dragging) {
         const f = dragFactor();
-        const maxTop = Math.max(0, total - LAYOUT.top - press.height);
+        const maxTop = Math.max(0, layout.total - LAYOUT.top - press.height);
         const raw = press.top0 + (p.y - press.y0) / f;
         const top = clamp(raw, 0, maxTop);
         anim = null;
@@ -945,7 +868,7 @@
         viewport = null;
         slider.valid = false;
         relayout();
-        setEmpty(true, msg.reason === 'disabled' ? 'The notebook map is turned off' : 'Open a notebook to see its map');
+        setEmpty(true, 'Open a notebook to see its map');
         hideTip();
         break;
       default:
@@ -979,14 +902,6 @@
   }
 
   function clamp(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
-
-  if (typeof acquireVsCodeApi !== 'function') {
-    // debug hooks for test/harness/preview.html
-    window.__minimap = {
-      info: () => ({ W, H, dpr, scale, total, scrollTop, cells: cells.length, slider: Object.assign({}, slider) }),
-      drawNow: () => { rafPending = true; draw(); return window.__minimapDrawMs; },
-    };
-  }
 
   readColors();
   new ResizeObserver(resize).observe(root);

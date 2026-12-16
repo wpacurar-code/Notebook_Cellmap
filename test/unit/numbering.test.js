@@ -7,8 +7,9 @@ const {
   countNumbered,
   formatLabel,
   computeLabels,
-  DEFAULT_NUMBERING,
 } = require('../../out/src/core/numbering.js');
+
+const DEFAULT_NUMBERING = { startAt: 1, countMarkdown: true, format: '{n}' };
 
 // Same layout as test/fixtures/basic.ipynb: m c m c c c m c c
 const KINDS = ['markup', 'code', 'markup', 'code', 'code', 'code', 'markup', 'code', 'code'];
@@ -47,10 +48,6 @@ describe('computeNumbers', () => {
 
   test('empty notebook', () => {
     assert.deepEqual(computeNumbers([], DEFAULT_NUMBERING), []);
-  });
-
-  test('DEFAULT_NUMBERING is 1-based, counts markdown, {n}', () => {
-    assert.deepEqual(DEFAULT_NUMBERING, { startAt: 1, countMarkdown: true, format: '{n}' });
   });
 });
 
