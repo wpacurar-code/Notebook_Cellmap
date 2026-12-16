@@ -15,15 +15,12 @@ A VS Code extension that adds cell numbers and a minimap to notebooks. Works wit
 
 ## Install
 
-Requires VS Code 1.150+ and Node.js. Not on the Marketplace, so build it from source:
+Requires VS Code 1.150+.
 
-```bash
-git clone https://github.com/wpacurar-code/Notebook_Cellmap.git
-cd Notebook_Cellmap
-npm ci --ignore-scripts
-npm run package
-code --install-extension notebook-cellmap-0.1.0.vsix
-```
+1. Download the `.vsix` file from the [latest release](https://github.com/wpacurar-code/Notebook_Cellmap/releases/latest).
+2. In VS Code, run **Extensions: Install from VSIX…** from the command palette and pick the file.
+
+Updates aren't automatic; install a newer release the same way.
 
 ## Privacy and security
 
@@ -44,6 +41,15 @@ Runs entirely locally.
 
 ## Development
 
+Build from source (requires Node.js):
+
+```bash
+git clone https://github.com/wpacurar-code/Notebook_Cellmap.git
+cd Notebook_Cellmap
+npm ci --ignore-scripts
+npm run package     # creates notebook-cellmap-<version>.vsix
+```
+
 Press **F5** to launch a window with the extension loaded and the sample notebooks in `test/fixtures`.
 
 ```bash
@@ -57,12 +63,9 @@ src/extension.ts     entry point
 src/cellNumbers.ts   status bar numbers and badges
 src/commands.ts      Go to Cell, toggles
 src/minimapView.ts   minimap webview provider
-src/core/            numbering, tokenizer, layout, messages (no vscode import)
-media/               webview renderer (canvas)
-test/harness/        renders the minimap in a browser; options are listed in preview.html
+src/core/            numbering, tokenizer, messages (no vscode import)
+media/               minimap webview (layout and canvas renderer)
 ```
-
-`media/minimap.js` isn't bundled, so it duplicates the layout code in `src/core/minimapModel.ts`. Keep the two in sync.
 
 ## License
 
