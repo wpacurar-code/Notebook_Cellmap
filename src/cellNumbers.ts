@@ -45,21 +45,20 @@ function createBadgeDecorationType(): vscode.TextEditorDecorationType {
       backgroundColor: new vscode.ThemeColor('badge.background'),
       margin: '0 8px 0 0',
       fontWeight: '600',
-      // CSS injection: the standard trick to get padding / radius on decoration attachments.
+      // CSS injection: decorations have no padding / radius options.
       textDecoration: 'none; border-radius: 3px; padding: 0 4px; font-size: 0.85em;',
     },
   });
 }
 
-/** Cell number status bar items + optional inline badges. */
 export class CellNumbers implements vscode.Disposable {
   private config: CellNumberConfig = getCellNumberConfig();
   private readonly numberingCache = new Map<string, NotebookNumbering>();
-  /** Lazily built map from cell document uri to its notebook position; null = stale. */
+  /** By cell document uri; null = stale. */
   private cellLocations: Map<string, CellLocation> | null = null;
   private readonly onDidChangeItemsEmitter = new vscode.EventEmitter<void>();
   private readonly badgeType = createBadgeDecorationType();
-  /** Whether badges may currently be set on some editor (so turning them off must clear them). */
+  /** Badges may be set on some editor and need clearing when turned off. */
   private badgesShown = false;
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -95,7 +94,6 @@ export class CellNumbers implements vscode.Disposable {
     this.refreshBadges();
   }
 
-  /** Re-reads config, drops all caches and redraws status bar items and badges. */
   refresh(): void {
     this.config = getCellNumberConfig();
     this.numberingCache.clear();
@@ -114,7 +112,6 @@ export class CellNumbers implements vscode.Disposable {
     return this.getNumbering(notebook).numbers;
   }
 
-  /** Status bar items the provider would return for `cell` (for tests). */
   provideItemsForTest(cell: vscode.NotebookCell): vscode.NotebookCellStatusBarItem[] {
     return this.provideItems(cell);
   }
@@ -181,14 +178,14 @@ export class CellNumbers implements vscode.Disposable {
   private refreshBadges(): void {
     const show = this.config.enabled && this.config.inlineBadge;
     if (!show && !this.badgesShown) {
-      return; // badges off and already cleared: nothing to do
+      return;
     }
     this.badgesShown = show;
     const cellEditors = vscode.window.visibleTextEditors.filter(
       (ed) => ed.document.uri.scheme === NOTEBOOK_CELL_SCHEME,
     );
     if (show && cellEditors.some((ed) => !this.getCellLocations().has(ed.document.uri.toString()))) {
-      // A notebook may have opened before we saw its open event; rebuild once.
+      // May have opened before we saw its open event.
       this.cellLocations = null;
     }
     for (const editor of cellEditors) {

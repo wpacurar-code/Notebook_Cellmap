@@ -6,7 +6,7 @@
 <!--
   Static visual harness for media/minimap.js (no VS Code needed).
   Query params:
-    ?theme=light|dark|hc   colour theme (default dark)
+    ?theme=light|dark|hc   color theme (default dark)
     ?scale=fit             use 'fit' scale mode
     ?empty=1               show the empty state
     ?big=1                 500 cells x 100 lines (perf check, timing printed into #stats)
@@ -146,7 +146,7 @@
 <div id="stats"></div>
 
 <script>
-  // Theme classes must be on <body> before minimap.js reads the colours.
+  // Theme classes must be on <body> before minimap.js reads the colors.
   (function () {
     var q = new URLSearchParams(location.search);
     var theme = q.get('theme') || 'dark';

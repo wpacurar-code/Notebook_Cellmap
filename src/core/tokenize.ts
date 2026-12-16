@@ -1,18 +1,12 @@
-/**
- * Cheap, regex-free-ish line classifier for the minimap. Pure: no vscode import.
- *
- * The goal is not correct highlighting, only a plausible colour distribution so
- * the minimap "looks like" the code. Every line becomes a list of token runs in
- * column space (tabs = 4 columns, capped at MAX_COLS). Whitespace produces no runs.
- */
+// Rough line tokenizer for the minimap: plausible colors, not correct highlighting.
+// Runs are in columns (tab = 4, capped at MAX_COLS). No vscode import.
 import { MAX_COLS, type MLine, type MToken, type TokCls } from './protocol';
 
 export interface TokenizeState {
-  /** Inside a python/julia triple-quoted string with this delimiter. */
+  /** Open triple-quote delimiter (python, julia). */
   triple?: string;
-  /** Inside a C-style block comment. */
   block?: boolean;
-  /** Markdown: inside a ``` / ~~~ fence. */
+  /** Inside a markdown code fence. */
   fence?: boolean;
 }
 
@@ -56,7 +50,7 @@ const KW_JULIA = new Set([...JULIA_KW, ...PY_KW.filter((k) => k !== 'def' && k !
 const KW_SQL = new Set(SQL_KW);
 const KW_ANY = new Set([...PY_KW, ...JS_KW]);
 
-/** Scan budget per line: beyond this we only track multi-line state. */
+/** Columns scanned per line; past this only multi-line state is tracked. */
 const SCAN_LIMIT = MAX_COLS * 2;
 
 function commentStyle(lang: string): CommentStyle {
@@ -78,7 +72,6 @@ function keywordsFor(lang: string): Set<string> {
   }
 }
 
-/** Expands tabs (4 cols each) and returns the expanded text, truncated to `limit` characters. */
 function expandTabs(text: string, limit: number): string {
   if (text.indexOf('\t') < 0) {
     return text.length > limit ? text.slice(0, limit) : text;
@@ -90,15 +83,10 @@ function expandTabs(text: string, limit: number): string {
   return out.length > limit ? out.slice(0, limit) : out;
 }
 
-/**
- * True when `delim` occurs in the part of the tab-expanded line that the scan budget cut off,
- * i.e. at or beyond `s.length` (`s` is the scanned prefix: expandTabs(raw, SCAN_LIMIT)).
- * Searches the expanded line, so indexes stay in the same (column) space as `s`; an occurrence
- * straddling the cut also counts (but none starting before `from`).
- */
+/** Whether `delim` occurs past (or straddling) the end of `s`, the scanned prefix of `raw`. */
 function closesBeyondScan(raw: string, s: string, delim: string, from = 0): boolean {
   if (raw.length <= s.length && raw.indexOf('\t') < 0) {
-    return false; // nothing was cut off
+    return false;
   }
   const full = expandTabs(raw, Number.POSITIVE_INFINITY);
   return full.length > s.length && full.indexOf(delim, Math.max(from, s.length - delim.length + 1)) >= 0;
@@ -111,12 +99,11 @@ function isIdentStart(c: string): boolean {
 function isIdent(c: string): boolean { return isIdentStart(c) || (c >= '0' && c <= '9'); }
 function isDigit(c: string): boolean { return c >= '0' && c <= '9'; }
 
-/** Token collector that clips to MAX_COLS, merges adjacent runs of the same class and splits on whitespace. */
+/** Collects runs: clips to MAX_COLS, merges adjacent same-class runs, splits on whitespace. */
 class Runs {
   readonly tokens: MToken[] = [];
   constructor(private readonly s: string) {}
 
-  /** Adds [start,end) as `cls`, skipping whitespace inside the span. */
   add(start: number, end: number, cls: TokCls): void {
     end = Math.min(end, MAX_COLS);
     let i = start;
@@ -160,12 +147,10 @@ function tokenizeCode(raw: string, languageId: string, state: TokenizeState): { 
   const next: TokenizeState = {};
   let i = 0;
 
-  // Continue a multi-line construct from the previous line.
   if (state.triple) {
     const close = s.indexOf(state.triple);
     if (close < 0) {
       runs.add(0, n, 'str');
-      // The scan may have been truncated: check the rest of the line for the delimiter.
       next.triple = closesBeyondScan(raw, s, state.triple) ? undefined : state.triple;
       return { line: { ...measure(s), tokens: runs.tokens }, state: next };
     }
@@ -182,8 +167,7 @@ function tokenizeCode(raw: string, languageId: string, state: TokenizeState): { 
     i = close + 2;
   }
 
-  // Scan the whole budget (n <= SCAN_LIMIT): runs past MAX_COLS are clipped by Runs.add, but a
-  // string / block comment opened beyond the visible columns must still carry over to the next line.
+  // Scan past MAX_COLS: a string or comment opened there still carries over to the next line.
   while (i < n) {
     const c = s[i];
     if (isSpace(c)) { i++; continue; }
@@ -272,10 +256,7 @@ function tokenizeCode(raw: string, languageId: string, state: TokenizeState): { 
   return { line: { ...measure(s), tokens: runs.tokens }, state: next };
 }
 
-/**
- * Scans a string literal whose prefix starts at `start` and whose quote is at `q`.
- * Returns the index after the literal (or n when it runs to the end of the line).
- */
+/** Scans a string literal (prefix at `start`, quote at `q`) and returns the index after it. */
 function scanString(s: string, raw: string, start: number, q: number, runs: Runs, next: TokenizeState, pyLike: boolean): number {
   const n = s.length;
   const quote = s[q];
@@ -337,10 +318,7 @@ function tokenizeMarkup(raw: string, state: TokenizeState): { line: MLine; state
   return { line: { ...m, tokens: runs.tokens }, state: {} };
 }
 
-/**
- * Classifies one source line. Thread the returned `state` into the next call to
- * handle multi-line strings, block comments and markdown code fences.
- */
+/** Tokenizes one line. Pass the returned `state` to the next call. */
 export function tokenizeLine(
   text: string,
   kind: 'code' | 'markup',

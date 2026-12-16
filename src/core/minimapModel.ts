@@ -1,16 +1,13 @@
-/**
- * Pure minimap model + layout helpers (no vscode import, unit-testable).
- *
- * The layout functions are mirrored by media/minimap.js; keep LAYOUT, cellHeight(),
- * positionToY() and yToPosition() in sync with their counterparts there.
- */
+// Minimap model and layout. No vscode import, so it can be unit tested.
+// LAYOUT, cellHeight, positionToY, yToPosition and dragTarget are duplicated in
+// media/minimap.js (no bundler); keep them in sync.
 import { MAX_LINES, MAX_OUTPUT_LINES, type MCell, type MLine, type MOutputs } from './protocol';
 import { tokenizeLine, type TokenizeState } from './tokenize';
 
 export const ERROR_MIME = 'application/vnd.code.notebook.error';
 export const STDOUT_MIME = 'application/vnd.code.notebook.stdout';
 export const STDERR_MIME = 'application/vnd.code.notebook.stderr';
-/** Height (in output lines) attributed to an image output. */
+/** Output lines an image counts as. */
 export const IMAGE_LINES = 8;
 const PREVIEW_CHARS = 120;
 
@@ -31,7 +28,6 @@ export interface CellModelInput {
   selected: boolean;
 }
 
-/** Tokenizes the source of a cell (at most MAX_LINES lines). */
 export function buildLines(text: string, kind: 'code' | 'markup', languageId: string): { lines: MLine[]; lineCount: number; preview: string } {
   const raw = text.split(/\r\n|\r|\n/);
   const lines: MLine[] = [];
@@ -53,7 +49,6 @@ export function buildLines(text: string, kind: 'code' | 'markup', languageId: st
   return { lines, lineCount: raw.length, preview };
 }
 
-/** Collapses a cell's outputs into the few numbers the minimap draws. */
 export function summarizeOutputs(outputs: readonly OutputSummaryInput[], maxLines: number = MAX_OUTPUT_LINES): MOutputs | null {
   if (!outputs.length) {
     return null;
@@ -97,23 +92,16 @@ export function buildCellModel(input: CellModelInput): MCell {
   return cell;
 }
 
-// ---------------------------------------------------------------------------
-// Layout (unscaled CSS pixels). Mirrored in media/minimap.js.
-
+/** Unscaled CSS px. */
 export const LAYOUT = {
-  /** Space above the first card. */
   top: 6,
-  /** Space between cards. */
   gap: 5,
-  /** Card header row (number pill, glyph, status). */
   headerH: 16,
-  /** Space between header and first source line. */
   padTop: 1,
-  /** Space below the last source line / output block. */
   padBottom: 5,
-  /** Space between source and output block. */
+  /** Between source and outputs. */
   outGap: 3,
-  /** Vertical padding inside the output block. */
+  /** Inside the output block. */
   outPad: 3,
 };
 
@@ -122,7 +110,7 @@ export interface LayoutConfig {
   maxOutputLines: number;
 }
 
-/** Source lines a card draws: lines[] (capped at MAX_LINES), and at least one for an empty cell. */
+/** An empty cell still draws one line. */
 export function renderedLines(cell: Pick<MCell, 'lines'>): number {
   return Math.max(1, cell.lines.length);
 }
@@ -141,7 +129,6 @@ export function cellHeights(cells: readonly Pick<MCell, 'lines' | 'outputs'>[], 
   return cells.map((c) => cellHeight(c, cfg, lineH));
 }
 
-/** Top y of every card plus the total content height. */
 export function cellTops(heights: readonly number[]): { tops: number[]; total: number } {
   const tops: number[] = [];
   let y = LAYOUT.top;
@@ -152,15 +139,11 @@ export function cellTops(heights: readonly number[]): { tops: number[]; total: n
   return { tops, total: heights.length ? y - LAYOUT.gap + LAYOUT.top : 2 * LAYOUT.top };
 }
 
-/** Offset of the first source line from the card top. */
 const SRC_OFFSET = LAYOUT.headerH + LAYOUT.padTop;
 
 /**
- * Maps a content y to the cell under it and a frac inside its source lines (see Viewport in
- * protocol.ts). The header maps to frac 0, everything below the source lines (outputs,
- * padding) to frac 1. Points in a gap belong to the following cell (frac 0).
- *
- * `srcLines[i]` is the number of source lines card i draws (renderedLines()).
+ * Content y to cell and frac (see Viewport). The header is frac 0, anything below the source
+ * lines is frac 1, and a gap belongs to the next cell. `srcLines` comes from renderedLines().
  */
 export function yToPosition(y: number, heights: readonly number[], srcLines: readonly number[], lineH: number): { index: number; frac: number } {
   if (!heights.length) {
@@ -181,10 +164,7 @@ export function yToPosition(y: number, heights: readonly number[], srcLines: rea
   return { index: heights.length - 1, frac: 1 };
 }
 
-/**
- * Inverse of yToPosition: the y of a frac inside cell `index`'s source lines. frac 0 is the
- * card's top edge and frac 1 its bottom edge (outputs included).
- */
+/** Inverse of yToPosition. */
 export function positionToY(index: number, frac: number, heights: readonly number[], srcLines: readonly number[], lineH: number): number {
   if (!heights.length) {
     return LAYOUT.top;
@@ -206,17 +186,12 @@ export function positionToY(index: number, frac: number, heights: readonly numbe
 }
 
 /**
- * Content y to scroll to the top of the notebook while the slider is dragged.
+ * Content y to scroll to while dragging the slider. Cards aren't proportional to real cell
+ * heights, so following the slider's top edge can stop short of the notebook's end. Over the
+ * last slider height of travel the target therefore moves ahead to the bottom edge.
  *
- * The slider's top edge stops at `maxTop` (its bottom edge on the last card), usually several
- * cells before the end. Scrolling that cell to the top only shows the end of the notebook if the
- * cells below it fit on screen, and they often do not: cards are not proportional to real cell
- * heights (a chart is a few px here). So over the last slider height of travel the target runs
- * ahead from the slider's top edge to its bottom edge, and the end of the travel is always the
- * end of the notebook. Moving up from where the drag began follows the top edge exactly.
- *
- * @param top unclamped slider top under the pointer
- * @param from slider top the notebook was showing when the drag began
+ * @param top unclamped slider top
+ * @param from slider top when the drag began; moving up from it tracks the top edge
  */
 export function dragTarget(top: number, from: number, maxTop: number, height: number): number {
   if (top <= from) {

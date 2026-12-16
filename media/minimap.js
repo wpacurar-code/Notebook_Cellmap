@@ -1,10 +1,10 @@
-// Notebook Cellmap: minimap webview renderer. Plain JS, no bundler.
-// Messages follow src/core/protocol.ts. Layout constants mirror src/core/minimapModel.ts.
+// Minimap webview renderer. Plain JS, no bundler.
+// Messages: src/core/protocol.ts. Layout is duplicated from src/core/minimapModel.ts; keep in sync.
 (function () {
   'use strict';
 
   // ---------------------------------------------------------------------------
-  // Host bridge (falls back to a stub so test/harness/preview.html works without VS Code)
+  // Host bridge (stubbed in test/harness/preview.html)
 
   /* global acquireVsCodeApi */
   const host = typeof acquireVsCodeApi === 'function' ? acquireVsCodeApi() : (function () {
@@ -13,7 +13,7 @@
   })();
 
   // ---------------------------------------------------------------------------
-  // Layout constants (unscaled CSS px). Keep in sync with LAYOUT in minimapModel.ts.
+  // Layout constants (unscaled CSS px)
 
   const LAYOUT = { top: 6, gap: 5, headerH: 16, padTop: 1, padBottom: 5, outGap: 3, outPad: 3 };
   const LINE_H = 3;          // line pitch
@@ -68,7 +68,7 @@
   let modelUri = '';
 
   // ---------------------------------------------------------------------------
-  // Colours
+  // Colors
 
   const probe = document.createElement('canvas').getContext('2d');
 
@@ -96,7 +96,6 @@
     return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, 1];
   }
 
-  /** Composites a translucent colour over an opaque background. */
   function flatten(c, bg) {
     const a = c[3] === undefined ? 1 : c[3];
     return mix(bg, c, a);
@@ -235,11 +234,7 @@
     return ans;
   }
 
-  // A frac is a position inside a cell's source lines (see Viewport in protocol.ts), mapped
-  // onto the card's source-lines region. frac 0 / 1 are the card's top / bottom edges.
-  // Mirrors positionToY / yToPosition in minimapModel.ts.
-
-  /** Top of card i's source lines and their height (content px). */
+  /** Source-lines area of card i (content px). */
   function srcRegion(i) {
     return { top: tops[i] + LAYOUT.headerH + LAYOUT.padTop, h: Math.max(1, cells[i].lines.length) * LINE_H };
   }
@@ -263,10 +258,7 @@
     return { index: i, frac: clamp((y - r.top) / r.h, 0, 1) };
   }
 
-  /**
-   * Content y to scroll to the top of the notebook while the slider is dragged to `top`
-   * (unclamped). Mirrors dragTarget in minimapModel.ts, see there for the reasoning.
-   */
+  /** See dragTarget in minimapModel.ts. */
   function dragTarget(top, from, maxTop, height) {
     if (top <= from) { return clamp(top, 0, maxTop); }
     if (top >= maxTop) { return maxTop + height; }
@@ -283,7 +275,7 @@
     return { top, bot };
   }
 
-  /** Own scroll offset (canvas px): keeps the slider in view, like VS Code's minimap. */
+  /** Map's own scroll offset (canvas px), keeping the slider in view. */
   function computeScrollTop() {
     const C = total * scale;
     if (C <= H || !slider.valid) { return C <= H ? 0 : clamp(scrollTop, 0, C - H); }
@@ -293,7 +285,7 @@
     return ratio * (C - H);
   }
 
-  /** Screen px moved by the slider per content px moved (used while dragging). */
+  /** Screen px per content px while dragging. */
   function dragFactor() {
     const C = total * scale;
     if (C <= H) { return scale; }
@@ -723,7 +715,7 @@
   canvas.addEventListener('pointermove', (e) => {
     const p = localPoint(e);
     if (press && press.id === e.pointerId && e.buttons === 0) {
-      // The button was released where we never heard about it (outside the webview, lost capture...).
+      // Missed the pointerup (released outside the webview).
       endPress(e, true);
     }
     if (press && press.id === e.pointerId) {
@@ -780,7 +772,7 @@
   }
   canvas.addEventListener('pointerup', (e) => endPress(e, false));
   canvas.addEventListener('pointercancel', (e) => endPress(e, true));
-  // Capture can be lost without a pointerup (window blur, the element hidden...): finish the drag.
+  // Capture can be lost without a pointerup (e.g. window blur).
   canvas.addEventListener('lostpointercapture', (e) => endPress(e, true));
   canvas.addEventListener('pointerleave', () => {
     if (press) { return; }

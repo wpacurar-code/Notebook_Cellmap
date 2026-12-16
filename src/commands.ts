@@ -19,9 +19,6 @@ export function registerCommands(context: vscode.ExtensionContext, cellNumbers: 
   );
 }
 
-// ---------------------------------------------------------------------------
-// Go to cell
-
 async function goToCell(cellNumbers: CellNumbers, arg: unknown): Promise<void> {
   const editor = vscode.window.activeNotebookEditor;
   if (!editor) {
@@ -41,7 +38,7 @@ async function goToCell(cellNumbers: CellNumbers, arg: unknown): Promise<void> {
   selectCell(editor, index);
 }
 
-/** Accepts a number or a numeric string; anything else (e.g. menu context objects) is ignored. */
+/** Ignores non-numeric args such as menu context objects. */
 function parseCellQuery(arg: unknown): string | undefined {
   if (typeof arg === 'number' && Number.isFinite(arg)) {
     return String(arg);
@@ -95,7 +92,7 @@ function showCellPicker(editor: vscode.NotebookEditor, cellNumbers: CellNumbers)
   return new Promise<void>((resolve) => {
     disposables.push(
       qp.onDidChangeActive(([active]) => {
-        // Skip the echo of our own preselection so opening the picker doesn't scroll.
+        // Ignore our own preselection so opening the picker doesn't scroll.
         if (!active || (!moved && active.index === initialIndex)) {
           return;
         }
@@ -148,15 +145,9 @@ function firstLinePreview(doc: vscode.TextDocument): string {
   return '(empty)';
 }
 
-// ---------------------------------------------------------------------------
-// Toggles
-
 type ToggleKey = 'enabled' | 'inlineBadge';
 
-/**
- * Flips a boolean cellmap.cellNumbers setting. Writes to Global unless a workspace
- * value exists (which would otherwise shadow the change and make the toggle a no-op).
- */
+/** Writes to Global unless a workspace value would shadow it. */
 async function toggleSetting(key: ToggleKey): Promise<void> {
   const config = vscode.workspace.getConfiguration('cellmap.cellNumbers');
   const current = config.get<boolean>(key, key === 'enabled');

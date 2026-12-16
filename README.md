@@ -1,79 +1,65 @@
 # Notebook Cellmap
 
-Cell numbers on every notebook cell, plus a live **minimap** for notebooks (VS Code has a minimap for code files but not for notebooks).
-
-Personal extension, not published to the Marketplace. Requires VS Code 1.150+.
+A VS Code extension that adds cell numbers and a minimap to notebooks. Works with Jupyter and any other notebook type.
 
 ## Features
 
-### Cell numbers
-- Each cell's status bar (the strip under the cell) shows its number, e.g. `# 3`. Hovering it shows *Cell 3 of 12 · python · 18 lines*.
-- Click the number, press **Ctrl+Alt+G** (when the cursor isn't inside a cell editor), or use the `#` button in the notebook toolbar to open **Go to Cell…**. It's a quick pick that lists every cell with its first line and previews each cell as you move through the list. You can also type a number.
-- Optional inline badge: a small numbered pill drawn before the first line of each cell (`cellmap.cellNumbers.inlineBadge`).
-- Works for every notebook type (Jupyter `.ipynb` and others).
+**Cell numbers**
+- Shown in each cell's status bar, with an optional inline badge.
+- **Go to Cell…** lists every cell with a live preview. Click a cell number or press `Ctrl+Alt+G` (`Cmd+Alt+G` on macOS) while no cell is being edited.
 
-### Notebook minimap
-- Lives in the **right-hand (secondary) sidebar**. Open it with the map button in the notebook toolbar or **Cellmap: Show Notebook Minimap**.
-- Every cell is drawn as a card showing its number, the code/markdown glyph, its execution order `[n]`, and a green or red dot for the last run's result.
-- Code lines are drawn as minimap bars colored by token type (keywords, strings, numbers, functions, comments) using your theme's colors, so it works in dark, light and high contrast themes.
-- Markdown headings show as bold bars, with the heading text in the card header so sections are easy to spot.
-- Outputs are previewed: text as striped blocks, images as thumbnails, errors in red.
-- The translucent slider shows which part of the notebook is on screen.
-- **Navigation:**
-  - Click a cell to jump to it.
-  - Click a code line to jump to that line.
-  - Drag the slider or use the mouse wheel to scroll.
-  - With the map focused, ↑/↓ move between cells.
-  - Hover a cell for a tooltip with details.
+**Minimap**
+- Opens in the secondary sidebar from the map button in the notebook toolbar, or with **Cellmap: Show Notebook Minimap**.
+- Shows code, headings, outputs and each cell's last run result, in your theme's colors.
+- Click a cell or line to jump to it. Drag the slider, scroll, or use ↑/↓ to move around.
 
-## Settings
+## Install
 
-| Setting | Default | |
-|---|---|---|
-| `cellmap.cellNumbers.enabled` | `true` | Show cell numbers in the status bar |
-| `cellmap.cellNumbers.startAt` | `1` | Number of the first cell (0 or 1) |
-| `cellmap.cellNumbers.countMarkdown` | `true` | Number markdown cells too (off = code cells only) |
-| `cellmap.cellNumbers.format` | `{n}` | Label format, e.g. `Cell {n}` or `{n}/{total}` |
-| `cellmap.cellNumbers.inlineBadge` | `false` | Also draw a badge before the first line of each cell |
-| `cellmap.minimap.scale` | `proportional` | `proportional` scrolls the map with the notebook; `fit` squeezes the whole notebook into view |
-| `cellmap.minimap.showOutputs` | `true` | Draw cell outputs in the map |
-| `cellmap.minimap.showCellNumbers` | `true` | Draw cell numbers in the map |
-
-Commands (all under **Cellmap:** in the command palette): *Go to Cell…*, *Toggle Cell Numbers*, *Toggle Inline Cell Number Badges*, *Show Notebook Minimap*.
-
-## Install / update
-
-The extension is installed from a local `.vsix` file.
+Requires VS Code 1.150+ and Node.js. Not on the Marketplace, so build it from source:
 
 ```bash
+git clone https://github.com/wpacurar-code/Notebook_Cellmap.git
+cd Notebook_Cellmap
 npm install
-npm run package                                   # builds notebook-cellmap-<version>.vsix
+npm run package
 code --install-extension notebook-cellmap-0.1.0.vsix
 ```
 
-Uninstall with `code --uninstall-extension local.notebook-cellmap`.
+## Settings
 
-## Develop
+| Setting | Default | Description |
+|---|---|---|
+| `cellmap.cellNumbers.enabled` | `true` | Show cell numbers |
+| `cellmap.cellNumbers.startAt` | `1` | First cell number (0 or 1) |
+| `cellmap.cellNumbers.countMarkdown` | `true` | Number markdown cells too |
+| `cellmap.cellNumbers.format` | `{n}` | Label format, e.g. `Cell {n}` or `{n}/{total}` |
+| `cellmap.cellNumbers.inlineBadge` | `false` | Show a badge before each cell's first line |
+| `cellmap.minimap.scale` | `proportional` | `proportional` scrolls with the notebook; `fit` shows all of it at once |
+| `cellmap.minimap.showOutputs` | `true` | Draw outputs |
+| `cellmap.minimap.showCellNumbers` | `true` | Draw cell numbers |
 
-- Open this folder in VS Code and press **F5** ("Run Extension"). A new window opens with the extension loaded and `test/fixtures/sample.ipynb` ready to open.
-- `npm run watch` recompiles on save.
-- `npm run test:unit` runs the fast pure-logic tests (node:test).
-- `npm test` compiles and runs the unit tests, then the integration tests inside a downloaded VS Code.
-- `test/harness/preview.html` renders the minimap webview outside VS Code with sample data. Open it in a browser and add `?theme=light`, `?scale=fit`, `?big=1` (500 cells) or `?selftest=1` to the URL to try the variants.
+## Development
 
-### Layout
+Press **F5** to launch a window with the extension loaded and the sample notebooks in `test/fixtures`.
+
+```bash
+npm run watch       # recompile on save
+npm run test:unit   # run npm run compile first
+npm test            # unit + integration tests (downloads VS Code)
+```
 
 ```
-src/extension.ts        activation, wiring
-src/cellNumbers.ts      status bar provider + inline badges
-src/commands.ts         Go to Cell, toggles
-src/minimapView.ts      webview view provider, syncs with the active notebook
-src/core/               pure logic: numbering, tokenizer, minimap model/layout, message protocol
-media/minimap.js|css    canvas renderer running in the webview
-test/unit|integration   node:test unit tests, VS Code integration tests (mocha)
+src/extension.ts     entry point
+src/cellNumbers.ts   status bar numbers and badges
+src/commands.ts      Go to Cell, toggles
+src/minimapView.ts   minimap webview provider
+src/core/            numbering, tokenizer, layout, messages (no vscode import)
+media/               webview renderer (canvas)
+test/harness/        renders the minimap in a browser; options are listed in preview.html
 ```
 
-## Limitations
+`media/minimap.js` isn't bundled, so it duplicates the layout code in `src/core/minimapModel.ts`. Keep the two in sync.
 
-- VS Code only tells extensions which *cells* are visible, not the exact scroll position, so the minimap slider follows the notebook cell by cell, and dragging scrolls cell by cell.
-- The minimap colors code with a lightweight built-in tokenizer, so they won't exactly match your editor's syntax highlighting.
+## License
+
+[MIT](LICENSE)

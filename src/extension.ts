@@ -3,7 +3,7 @@ import { CellNumbers } from './cellNumbers';
 import { MinimapViewProvider } from './minimapView';
 import { registerCommands } from './commands';
 
-/** Small API returned from activate() so integration tests can inspect state. */
+/** Returned from activate() for the integration tests. */
 export interface CellmapTestApi {
   cellNumbers: CellNumbers;
   minimap: MinimapViewProvider;
@@ -27,5 +27,5 @@ export function activate(context: vscode.ExtensionContext): CellmapTestApi {
 }
 
 export function deactivate(): void {
-  // everything is disposed through context.subscriptions
+  // disposed via context.subscriptions
 }
